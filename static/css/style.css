@@ -1146,6 +1146,15 @@ body.age-gate-open {
   font-weight: 400;
 }
 
+.hero-sketches {
+  display: block;
+  margin: 2.25rem auto 0;
+  max-width: 640px;
+  width: 100%;
+  height: auto;
+  opacity: 0.92;
+}
+
 /* Quick-link pills under the hero (wine.com style) */
 .quick-pills {
   display: flex;
