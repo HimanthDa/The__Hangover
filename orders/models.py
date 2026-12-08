@@ -45,6 +45,11 @@ class Order(models.Model):
     phone = models.CharField(max_length=30, blank=True)
     # Totals (stored for history even if product prices change)
     subtotal = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    delivery_zone = models.ForeignKey(
+        'delivery.DeliveryZone', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='orders',
+    )
     total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='awaiting_payment')
     # Payment method used at checkout (e.g. 'upi_qr'); the payment

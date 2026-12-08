@@ -98,7 +98,13 @@
         {% endfor %}
       </ul>
       <p>Subtotal: ₹{{ subtotal }}</p>
-      <p>Delivery: no charges apply yet</p>
+      {% if delivery_zone %}
+        <p>Delivery ({{ delivery_zone.name }}): {% if delivery_fee %}₹{{ delivery_fee }}{% else %}Free{% endif %}{% if delivery_zone.delivery_time_text %} · {{ delivery_zone.delivery_time_text }}{% endif %}</p>
+      {% elif delivery_uncovered %}
+        <p>Delivery: no delivery zone covers this PIN yet — the store will confirm delivery details with you after you place the order.</p>
+      {% else %}
+        <p>Delivery: no charges apply yet</p>
+      {% endif %}
       <p class="total">Total: ₹{{ total }}</p>
       <p style="font-size:0.9rem;color:var(--color-text-muted);">Review your details on the left — you can change anything before placing the order. <a href="{% url 'main:home' %}#faq">Questions? See the FAQ</a> or write to support@thehangover.in.</p>
     </aside>

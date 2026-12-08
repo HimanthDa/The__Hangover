@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ page.title }} — The Hangover{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1 class="page-title">{{ page.title }}</h1>
+  {% if page.is_draft %}
+  <div style="background:#fff3cd;border:1px solid #e6c200;border-radius:8px;padding:1rem;margin-bottom:1.5rem;">
+    <strong>DRAFT — not the store's final policy.</strong>
+    This page has not been approved by the business owner yet. It states what is true about the store today and what is still missing. Do not rely on it as a final policy until the owner reviews and approves it.
+  </div>
+  {% endif %}
+  <div class="policy-body">
+    {{ page.body|linebreaks }}
+  </div>
+  <p style="margin-top:2rem;"><a href="{% url 'main:home' %}">Back to home</a> · Questions? Write to <a href="mailto:support@thehangover.in">support@thehangover.in</a>.</p>
+</div>
+{% endblock %}

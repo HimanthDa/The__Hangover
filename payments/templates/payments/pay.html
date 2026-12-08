@@ -140,6 +140,16 @@
         {% endfor %}
       </ul>
       <p class="total" style="font-size: 1.2rem; font-weight: 700; display: flex; justify-content: space-between; margin: 0;">
+        <span>Subtotal:</span>
+        <span>₹{{ order.subtotal }}</span>
+      </p>
+      {% if order.delivery_zone %}
+      <p style="display: flex; justify-content: space-between; margin: 0.25rem 0;">
+        <span>Delivery ({{ order.delivery_zone.name }}):</span>
+        <span>{% if order.delivery_fee %}₹{{ order.delivery_fee }}{% else %}Free{% endif %}</span>
+      </p>
+      {% endif %}
+      <p class="total" style="font-size: 1.2rem; font-weight: 700; display: flex; justify-content: space-between; margin: 0;">
         <span>Total:</span>
         <span>₹{{ order.total }}</span>
       </p>

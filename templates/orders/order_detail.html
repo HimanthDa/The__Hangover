@@ -43,6 +43,8 @@
       <li>{{ item.product_name }} × {{ item.quantity }} — ₹{{ item.line_total }}</li>
       {% endfor %}
     </ul>
+    <p><strong>Subtotal: ₹{{ order.subtotal }}</strong></p>
+    {% if order.delivery_zone %}<p>Delivery ({{ order.delivery_zone.name }}): {% if order.delivery_fee %}₹{{ order.delivery_fee }}{% else %}Free{% endif %}</p>{% endif %}
     <p><strong>Total: ₹{{ order.total }}</strong></p>
     <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
       <form action="{% url 'orders:add_to_cart' order.id %}" method="post" style="display:inline;">

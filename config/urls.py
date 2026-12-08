@@ -27,6 +27,7 @@ urlpatterns = [
     path('orders/', include('orders.urls', namespace='orders')),
     path('accounts/', include('accounts.urls', namespace='accounts')),
     path('payments/', include('payments.urls', namespace='payments')),
+    path('policies/', include('policies.urls', namespace='policies')),
 ]
 
 # Serve media files in development

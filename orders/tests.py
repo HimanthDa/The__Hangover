@@ -102,3 +102,116 @@ class CheckoutTests(TestCase):
         saved = self.client.session.get('last_address', {})
         self.assertEqual(saved.get('city'), 'Ludhiana')
         self.assertEqual(saved.get('address_line2'), 'MG Road')
+
+
+from decimal import Decimal
+
+from delivery.models import DeliveryZone
+from payments.models import Payment
+
+
+class CheckoutDeliveryTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.prod = Product.objects.create(
+            category=self.cat_soft, name='Cola', slug='cola', brand='BrandX',
+            price=50, description='Soda',
+        )
+        self.url = reverse('orders:checkout')
+        self.valid = {
+            'email': 'buyer@example.com',
+            'first_name': 'Test',
+            'last_name': 'Buyer',
+            'address': 'Flat 1, Sunrise Apartments',
+            'address_line2': 'MG Road',
+            'landmark': 'Near post office',
+            'city': 'Ludhiana',
+            'state': 'Punjab',
+            'postal_code': '141001',
+            'country': 'INDIA',
+            'phone': '9876543210',
+            'save_address': 'on',
+        }
+        self.zone = DeliveryZone.objects.create(
+            name='Ludhiana',
+            pin_prefixes='141, 142',
+            delivery_fee=Decimal('49'),
+            # Free at 500: the cart caps one item at 10 units, so the
+            # free-delivery test uses 10 x 50 = 500.
+            free_delivery_threshold=Decimal('500'),
+            min_order_amount=Decimal('99'),
+        )
+
+    def _fill_cart(self, quantity=2):
+        response = self.client.post(
+            reverse('cart:add', args=[self.prod.id]), {'quantity': str(quantity)},
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def _get_checkout_key(self):
+        self.client.get(self.url)
+        return self.client.session.get('checkout_key')
+
+    def test_covered_pin_adds_delivery_fee(self):
+        # 2 x 50 = 100 subtotal, below the 999 free threshold: fee 49.
+        self._fill_cart(quantity=2)
+        data = dict(self.valid, checkout_key=self._get_checkout_key())
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 302)
+        order = Order.objects.get()
+        self.assertEqual(order.subtotal, Decimal('100'))
+        self.assertEqual(order.delivery_fee, Decimal('49'))
+        self.assertEqual(order.delivery_zone, self.zone)
+        self.assertEqual(order.total, Decimal('149'))
+        payment = Payment.objects.get(order=order)
+        self.assertEqual(payment.amount, Decimal('149'))
+
+    def test_free_delivery_at_threshold(self):
+        # 10 x 50 = 500 subtotal, at the 500 threshold: fee 0.
+        self._fill_cart(quantity=10)
+        data = dict(self.valid, checkout_key=self._get_checkout_key())
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 302)
+        order = Order.objects.get()
+        self.assertEqual(order.delivery_fee, Decimal('0'))
+        self.assertEqual(order.delivery_zone, self.zone)
+        self.assertEqual(order.total, Decimal('500'))
+
+    def test_uncovered_pin_has_no_fee(self):
+        self._fill_cart(quantity=2)
+        data = dict(
+            self.valid, postal_code='110001', city='New Delhi',
+            checkout_key=self._get_checkout_key(),
+        )
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 302)
+        order = Order.objects.get()
+        self.assertEqual(order.delivery_fee, Decimal('0'))
+        self.assertIsNone(order.delivery_zone)
+        self.assertEqual(order.total, Decimal('100'))
+
+    def test_below_zone_minimum_is_rejected(self):
+        # 1 x 50 = 50 subtotal, below the zone minimum of 99.
+        self._fill_cart(quantity=1)
+        data = dict(self.valid, checkout_key=self._get_checkout_key())
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertContains(response, 'minimum order')
+
+    def test_checkout_page_shows_delivery_fee(self):
+        # Place one order first: the last-order prefill then carries
+        # the PIN, so the next checkout GET shows the zone fee in the
+        # summary before anything is submitted.
+        from django.contrib.auth.models import User
+        user = User.objects.create_user(username='buyer', password='x')
+        self.client.force_login(user)
+        self._fill_cart(quantity=2)
+        data = dict(self.valid, checkout_key=self._get_checkout_key())
+        self.assertEqual(self.client.post(self.url, data).status_code, 302)
+        self._fill_cart(quantity=2)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Delivery (Ludhiana)')
+        self.assertContains(response, '149')

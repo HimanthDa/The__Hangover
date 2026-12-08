@@ -27,6 +27,7 @@ from django.utils.dateparse import parse_date
 from .models import Order, OrderItem
 from cart.utils import get_cart_items, save_cart, add_to_cart
 from accounts.models import CustomerProfile, calculate_age
+from delivery.services import delivery_for
 from django.template.loader import render_to_string
 from django.http import HttpResponse
 from payments.services import (
@@ -112,8 +113,25 @@ def _get_saved_date_of_birth(request):
     return None
 
 
+def _delivery_preview(postal_code, country, subtotal):
+    """(zone, fee, error, uncovered) for the checkout summary.
+
+    uncovered is True when the customer gave an Indian PIN that no
+    active zone covers: the order still goes through with no delivery
+    fee, and the store confirms delivery afterwards.
+    """
+    zone, fee, error = delivery_for(postal_code, country, subtotal)
+    uncovered = (
+        (country or '').upper() == 'INDIA'
+        and bool(re.fullmatch(r'\d{6}', postal_code or ''))
+        and zone is None
+    )
+    return zone, fee, error, uncovered
+
+
 def _checkout_context(items, subtotal, total, data, contains_restricted,
-                      date_of_birth='', checkout_key=''):
+                      date_of_birth='', checkout_key='', delivery_zone=None,
+                      delivery_fee=0, delivery_uncovered=False):
     return {
         'cart_items': items,
         'subtotal': subtotal,
@@ -121,6 +139,9 @@ def _checkout_context(items, subtotal, total, data, contains_restricted,
         'contains_restricted': contains_restricted,
         'date_of_birth': date_of_birth,
         'checkout_key': checkout_key,
+        'delivery_zone': delivery_zone,
+        'delivery_fee': delivery_fee,
+        'delivery_uncovered': delivery_uncovered,
         **data,
     }
 
@@ -191,6 +212,15 @@ def checkout(request):
     saved_date_of_birth = _get_saved_date_of_birth(request)
     initial_date_of_birth = saved_date_of_birth.isoformat() if saved_date_of_birth else ''
 
+    # Delivery preview for the summary: from the saved address on GET,
+    # recomputed from the submitted PIN on POST below.
+    delivery_zone, delivery_fee, _delivery_error, delivery_uncovered = _delivery_preview(
+        initial_data.get('postal_code', ''),
+        initial_data.get('country', 'INDIA'),
+        subtotal,
+    )
+    total = Decimal(str(subtotal)) + delivery_fee
+
     if request.method == 'POST':
         email = request.POST.get('email', '').strip()
         first_name = request.POST.get('first_name', '').strip()
@@ -224,10 +254,17 @@ def checkout(request):
             'save_address': save_address,
         }
 
+        # Delivery for the submitted PIN: the fee is computed from the
+        # zone, never from the browser, and added to the total.
+        delivery_zone, delivery_fee, delivery_error, delivery_uncovered = _delivery_preview(
+            postal_code, country, subtotal,
+        )
+        total = Decimal(str(subtotal)) + delivery_fee
+
         if not all([email, first_name, last_name, address, city, state, postal_code, country]):
             messages.error(request, 'Please fill in all required fields.')
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
             ))
 
         # Format validation: a real email, a 6-digit Indian PIN and a
@@ -237,17 +274,17 @@ def checkout(request):
         except ValidationError:
             messages.error(request, 'Please enter a valid email address.')
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
             ))
         if country.upper() == 'INDIA' and not re.fullmatch(r'\d{6}', postal_code):
             messages.error(request, 'Please enter a valid 6-digit PIN code.')
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
             ))
         if phone and not re.fullmatch(r'(\+91[\s-]?|0)?[6-9]\d{9}', phone):
             messages.error(request, 'Please enter a valid 10-digit mobile number.')
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
             ))
 
         # Server-side age enforcement for restricted products: the
@@ -257,13 +294,23 @@ def checkout(request):
                 if calculate_age(effective_date_of_birth) < minimum_age:
                     messages.error(request, f'You must be {minimum_age} or older to order restricted products.')
                     return render(request, 'orders/checkout.html', _checkout_context(
-                        items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
+                        items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
                     ))
             else:
                 messages.error(request, 'Please enter your date of birth — restricted products need age verification.')
                 return render(request, 'orders/checkout.html', _checkout_context(
-                    items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
+                    items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
                 ))
+
+        # A matching delivery zone can refuse this subtotal (below its
+        # minimum or above its maximum order). No zone at all is fine:
+        # the order goes through with no delivery fee, and the store
+        # confirms delivery afterwards.
+        if delivery_error:
+            messages.error(request, delivery_error)
+            return render(request, 'orders/checkout.html', _checkout_context(
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
+            ))
 
         try:
             if effective_date_of_birth and request.user.is_authenticated:
@@ -286,6 +333,8 @@ def checkout(request):
                 country=country,
                 phone=phone,
                 subtotal=Decimal(str(subtotal)),
+                delivery_fee=Decimal(str(delivery_fee)),
+                delivery_zone=delivery_zone,
                 total=Decimal(str(total)),
                 status='awaiting_payment',
                 payment_method='upi_qr',
@@ -343,11 +392,11 @@ def checkout(request):
             logging.getLogger(__name__).error(f"Checkout POST error: {err}")
             messages.error(request, f"There was an error placing your order ({err}). Please try again.")
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
             ))
 
     return render(request, 'orders/checkout.html', _checkout_context(
-        items, subtotal, total, initial_data, contains_restricted, initial_date_of_birth, checkout_key
+        items, subtotal, total, initial_data, contains_restricted, initial_date_of_birth, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
     ))
 
 
