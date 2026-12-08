@@ -16,9 +16,9 @@ class CategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ('name', 'brand', 'category', 'price', 'in_stock', 'featured', 'created_at')
-    list_editable = ('price', 'in_stock', 'featured')
-    list_filter = ('category', 'featured', 'in_stock')
+    list_display = ('name', 'brand', 'category', 'price', 'in_stock', 'is_restricted', 'featured', 'created_at')
+    list_editable = ('price', 'in_stock', 'featured', 'is_restricted')
+    list_filter = ('category', 'featured', 'in_stock', 'is_restricted')
     search_fields = ('name', 'brand', 'description')
     prepopulated_fields = {'slug': ('name',)}
     readonly_fields = ('created_at', 'updated_at')
@@ -31,7 +31,7 @@ class ProductAdmin(admin.ModelAdmin):
             'fields': ('ingredients', 'history', 'country_of_origin', 'alcohol_percentage')
         }),
         ('Media & Status', {
-            'fields': ('image', 'featured', 'in_stock')
+            'fields': ('image', 'featured', 'in_stock', 'is_restricted')
         }),
         ('Timestamps', {
             'fields': ('created_at', 'updated_at')

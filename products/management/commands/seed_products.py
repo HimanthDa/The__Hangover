@@ -647,6 +647,11 @@ class Command(BaseCommand):
             },        ]
 
         for data in products_data:
+            # Wines are age-restricted: any product with an alcohol
+            # percentage is flagged, so a future re-seed cannot
+            # accidentally open wine pages to unverified visitors.
+            data = dict(data)
+            data['is_restricted'] = bool(data.get('alcohol_percentage'))
             Product.objects.update_or_create(
                 slug=data['slug'],
                 defaults=data

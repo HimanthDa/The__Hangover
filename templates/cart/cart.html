@@ -9,6 +9,7 @@
   <h1 class="page-title">Shopping Cart</h1>
 
   {% if cart_items %}
+  {% include 'includes/checkout_steps.html' with current_step='cart' %}
   <div class="cart-table-wrap">
     <table class="cart-table">
       <thead>
@@ -30,18 +31,33 @@
               {% else %}
                 <div style="width:60px;height:60px;background:var(--color-cream-dark);border-radius:4px;"></div>
               {% endif %}
-              <span>{{ item.product.name }} ({{ item.product.brand }})</span>
+              <span>
+                {{ item.product.name }} ({{ item.product.brand }})<br>
+                {% if item.product.in_stock %}
+                  <small style="color:#2e7d32;">In stock</small>
+                {% else %}
+                  <small style="color:#b3261e;">Currently out of stock</small>
+                {% endif %}
+              </span>
             </a>
           </td>
           <td>₹{{ item.price|floatformat:0|intcomma }}{% if item.product.volume %} · {{ item.product.volume }}{% endif %}</td>
           <td>
-            <form action="{% url 'cart:update' item.product.id %}" method="post" style="display:inline-flex;align-items:center;gap:0.25rem;">
-              {% csrf_token %}
-              <input type="number" name="quantity" value="{{ item.quantity }}" min="1" class="quantity-input" style="width:60px;">
-              <button type="submit" class="btn btn-secondary" style="padding:0.35rem 0.6rem;">Update</button>
-            </form>
+            <span style="display:inline-flex;align-items:center;gap:0.25rem;">
+              <form action="{% url 'cart:update' item.product.id %}" method="post" style="display:inline;">
+                {% csrf_token %}
+                <input type="hidden" name="quantity" value="{{ item.quantity|add:'-1' }}">
+                <button type="submit" class="btn btn-secondary" style="padding:0.35rem 0.6rem;" aria-label="Decrease quantity of {{ item.product.name }}">−</button>
+              </form>
+              <span style="min-width:2rem;text-align:center;font-weight:600;" aria-label="Quantity">{{ item.quantity }}</span>
+              <form action="{% url 'cart:update' item.product.id %}" method="post" style="display:inline;">
+                {% csrf_token %}
+                <input type="hidden" name="quantity" value="{{ item.quantity|add:'1' }}">
+                <button type="submit" class="btn btn-secondary" style="padding:0.35rem 0.6rem;" aria-label="Increase quantity of {{ item.product.name }}">+</button>
+              </form>
+            </span>
           </td>
-          <td>₹{{ item.line_total|floatformat:0|intcomma }}{% if item.product.volume %} · {{ item.product.volume }}{% endif %}</td>
+          <td>₹{{ item.line_total|floatformat:0|intcomma }}</td>
           <td>
             <form action="{% url 'cart:remove' item.product.id %}" method="post" style="display:inline;">
               {% csrf_token %}
@@ -56,8 +72,14 @@
         <td>₹{{ subtotal|floatformat:0|intcomma }}</td>
         <td></td>
       </tr>
+      <tr class="cart-total-row">
+        <td colspan="3"><strong>Total</strong></td>
+        <td><strong>₹{{ subtotal|floatformat:0|intcomma }}</strong></td>
+        <td></td>
+      </tr>
     </table>
   </div>
+  <p style="color:var(--color-text-muted);font-size:0.9rem;">No delivery charges apply yet — delivery details are confirmed by the store after you place your order.</p>
   <div class="cart-actions">
     <a href="{% url 'products:list' %}" class="btn btn-secondary">Continue Shopping</a>
     <a href="{% url 'orders:checkout' %}" class="btn btn-primary">Proceed to Checkout</a>

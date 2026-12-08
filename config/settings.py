@@ -84,6 +84,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'django.template.context_processors.media',
                 'cart.context_processors.cart_total',
+                'main.context_processors.site_settings',
             ],
         },
     },
@@ -200,6 +201,11 @@ LOGIN_URL = 'accounts:login'
 PAYMENTS_MODE = os.environ.get('PAYMENTS_MODE', 'demo').lower()
 PAYMENTS_QR_EXPIRY_MINUTES = int(os.environ.get('PAYMENTS_QR_EXPIRY_MINUTES', '30'))
 PAYMENTS_MAX_QUANTITY_PER_ITEM = int(os.environ.get('PAYMENTS_MAX_QUANTITY_PER_ITEM', '10'))
+
+# Age restriction: the minimum age for restricted products (wine).
+# 20 is the site rule until the legal requirement per delivery
+# state is verified. Change with the MINIMUM_AGE environment variable.
+MINIMUM_AGE = int(os.environ.get('MINIMUM_AGE', '20'))
 
 # Production security: only on Vercel (HTTPS). Local development keeps
 # plain-HTTP cookies so http://127.0.0.1:8000/ keeps working.

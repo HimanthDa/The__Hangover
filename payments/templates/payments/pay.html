@@ -8,12 +8,7 @@
   <h1 class="page-title">Payment</h1>
 
   <!-- Checkout progress -->
-  <ol class="checkout-steps" aria-label="Checkout progress">
-    <li class="done">Cart</li>
-    <li class="done">Delivery</li>
-    <li class="current" aria-current="step">Payment</li>
-    <li>Confirmation</li>
-  </ol>
+  {% include 'includes/checkout_steps.html' with current_step=checkout_step %}
 
   {% if demo_mode %}
   <p class="demo-banner" role="note">
@@ -42,6 +37,7 @@
           <p style="color: #555;">Your order #{{ order.id }} is confirmed.</p>
           <div style="margin-top: 1.5rem; display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
             <a href="{% url 'orders:receipt' order.id %}" class="btn btn-primary">View &amp; Print Receipt</a>
+            <a href="{% url 'orders:detail' order.id %}" class="btn btn-primary">Track Order</a>
             <a href="{% url 'main:home' %}" class="btn btn-secondary">Continue Shopping</a>
           </div>
         </div>

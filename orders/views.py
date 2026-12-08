@@ -13,6 +13,12 @@ owner, staff, or the guest session that created the order.
 """
 
 from decimal import Decimal
+import re
+import uuid
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.views.decorators.http import require_http_methods, require_POST
@@ -42,11 +48,14 @@ def _get_last_address_data(request):
         'first_name': '',
         'last_name': '',
         'address': '',
+        'address_line2': '',
+        'landmark': '',
         'city': '',
         'state': '',
         'postal_code': '',
         'country': 'INDIA',
         'phone': '',
+        'save_address': 'on',
     }
 
     saved_data = request.session.get('last_address', {})
@@ -60,6 +69,8 @@ def _get_last_address_data(request):
                 'first_name': last_order.first_name,
                 'last_name': last_order.last_name,
                 'address': last_order.address,
+                'address_line2': last_order.address_line2,
+                'landmark': last_order.landmark,
                 'city': last_order.city,
                 'state': last_order.state,
                 'postal_code': last_order.postal_code,
@@ -70,11 +81,13 @@ def _get_last_address_data(request):
     return data
 
 
-def _cart_contains_wine(items):
-    return any(item['product'].is_wine for item in items)
+def _cart_contains_restricted(items):
+    return any(
+        getattr(item['product'], 'is_restricted', False) for item in items
+    )
 
 
-def _known_underage_for_wine(user):
+def _known_underage_for_restricted(user):
     if not user.is_authenticated:
         return False
     try:
@@ -85,23 +98,29 @@ def _known_underage_for_wine(user):
 
 
 def _get_saved_date_of_birth(request):
+    """DOB from the logged-in profile, for the restricted-product check.
+
+    Guests enter their DOB in the checkout form each time; it is not
+    stored in the session (privacy: a date of birth is personal data
+    and the signed-cookie session is not the place to keep it).
+    """
     if request.user.is_authenticated:
         try:
             return request.user.customer_profile.date_of_birth
         except CustomerProfile.DoesNotExist:
             return None
-
-    date_of_birth_raw = request.session.get('date_of_birth')
-    return parse_date(date_of_birth_raw) if date_of_birth_raw else None
+    return None
 
 
-def _checkout_context(items, subtotal, total, data, contains_wine, date_of_birth=''):
+def _checkout_context(items, subtotal, total, data, contains_restricted,
+                      date_of_birth='', checkout_key=''):
     return {
         'cart_items': items,
         'subtotal': subtotal,
         'total': total,
-        'contains_wine': contains_wine,
+        'contains_restricted': contains_restricted,
         'date_of_birth': date_of_birth,
+        'checkout_key': checkout_key,
         **data,
     }
 
@@ -134,13 +153,39 @@ def checkout(request):
         logging.getLogger(__name__).error(f"Cart retrieval error: {e}")
         items = []
 
+    if request.method == 'POST':
+        # Duplicate submission (refresh / double click) is checked
+        # before anything else: after a successful checkout the cart
+        # is empty, so this must run before the empty-cart redirect.
+        # A repeat POST with the same key goes back to the order it
+        # already created instead of making a second one.
+        submitted_key = request.POST.get('checkout_key', '').strip()
+        if submitted_key and submitted_key == request.session.get('checkout_key_used'):
+            old_order_id = request.session.get('checkout_key_order_id')
+            old_order = Order.objects.filter(id=old_order_id).first() if old_order_id else None
+            if old_order is not None:
+                old_payment = old_order.payments.order_by('-created_at').first()
+                if old_payment is not None:
+                    messages.info(request, 'This order was already placed — here is its payment page.')
+                    return redirect('payments:pay', payment_uuid=old_payment.uuid)
+
     if not items:
         messages.warning(request, 'Your cart is empty.')
         return redirect('cart:cart')
 
     subtotal = sum(item['line_total'] for item in items)
     total = subtotal
-    contains_wine = _cart_contains_wine(items)
+    contains_restricted = _cart_contains_restricted(items)
+    minimum_age = getattr(settings, 'MINIMUM_AGE', 20)
+
+    # Idempotency key: one fresh UUID per checkout attempt. The form
+    # carries it; a repeat POST with the same key (refresh / double
+    # click) is sent back to the order it already created instead of
+    # creating a second order.
+    checkout_key = request.session.get('checkout_key')
+    if not checkout_key:
+        checkout_key = uuid.uuid4().hex
+        request.session['checkout_key'] = checkout_key
 
     initial_data = _get_last_address_data(request)
     saved_date_of_birth = _get_saved_date_of_birth(request)
@@ -151,11 +196,15 @@ def checkout(request):
         first_name = request.POST.get('first_name', '').strip()
         last_name = request.POST.get('last_name', '').strip()
         address = request.POST.get('address', '').strip()
+        address_line2 = request.POST.get('address_line2', '').strip()
+        landmark = request.POST.get('landmark', '').strip()
         city = request.POST.get('city', '').strip()
         state = request.POST.get('state', '').strip()
         postal_code = request.POST.get('postal_code', '').strip()
         country = request.POST.get('country', 'INDIA').strip()
         phone = request.POST.get('phone', '').strip()
+        save_address = request.POST.get('save_address', '')
+        submitted_key = request.POST.get('checkout_key', '').strip()
         date_of_birth_raw = request.POST.get('date_of_birth', '').strip()
         posted_date_of_birth = parse_date(date_of_birth_raw) if date_of_birth_raw else None
         effective_date_of_birth = posted_date_of_birth or saved_date_of_birth
@@ -165,43 +214,63 @@ def checkout(request):
             'first_name': first_name,
             'last_name': last_name,
             'address': address,
+            'address_line2': address_line2,
+            'landmark': landmark,
             'city': city,
             'state': state,
             'postal_code': postal_code,
             'country': country,
             'phone': phone,
+            'save_address': save_address,
         }
 
         if not all([email, first_name, last_name, address, city, state, postal_code, country]):
             messages.error(request, 'Please fill in all required fields.')
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_wine, date_of_birth_raw
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
             ))
 
-        # Server-side age enforcement for wine: the browser gate alone is
-        # not enough at the point of sale. Wine orders need a proven 20+.
-        if contains_wine:
+        # Format validation: a real email, a 6-digit Indian PIN and a
+        # 10-digit Indian mobile (optional, but validated when given).
+        try:
+            validate_email(email)
+        except ValidationError:
+            messages.error(request, 'Please enter a valid email address.')
+            return render(request, 'orders/checkout.html', _checkout_context(
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
+            ))
+        if country.upper() == 'INDIA' and not re.fullmatch(r'\d{6}', postal_code):
+            messages.error(request, 'Please enter a valid 6-digit PIN code.')
+            return render(request, 'orders/checkout.html', _checkout_context(
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
+            ))
+        if phone and not re.fullmatch(r'(\+91[\s-]?|0)?[6-9]\d{9}', phone):
+            messages.error(request, 'Please enter a valid 10-digit mobile number.')
+            return render(request, 'orders/checkout.html', _checkout_context(
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
+            ))
+
+        # Server-side age enforcement for restricted products: the
+        # browser gate alone is not enough at the point of sale.
+        if contains_restricted:
             if effective_date_of_birth:
-                if calculate_age(effective_date_of_birth) < 20:
-                    messages.error(request, 'You must be 20 or older to order wine.')
+                if calculate_age(effective_date_of_birth) < minimum_age:
+                    messages.error(request, f'You must be {minimum_age} or older to order restricted products.')
                     return render(request, 'orders/checkout.html', _checkout_context(
-                        items, subtotal, total, form_data, contains_wine, date_of_birth_raw
+                        items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
                     ))
             else:
-                messages.error(request, 'Please enter your date of birth — wine orders need age verification.')
+                messages.error(request, 'Please enter your date of birth — restricted products need age verification.')
                 return render(request, 'orders/checkout.html', _checkout_context(
-                    items, subtotal, total, form_data, contains_wine, date_of_birth_raw
+                    items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
                 ))
 
         try:
-            if effective_date_of_birth:
-                if request.user.is_authenticated:
-                    CustomerProfile.objects.update_or_create(
-                        user=request.user,
-                        defaults={'date_of_birth': effective_date_of_birth},
-                    )
-                else:
-                    request.session['date_of_birth'] = effective_date_of_birth.isoformat()
+            if effective_date_of_birth and request.user.is_authenticated:
+                CustomerProfile.objects.update_or_create(
+                    user=request.user,
+                    defaults={'date_of_birth': effective_date_of_birth},
+                )
 
             order = Order(
                 user=request.user if request.user.is_authenticated else None,
@@ -209,6 +278,8 @@ def checkout(request):
                 first_name=first_name,
                 last_name=last_name,
                 address=address,
+                address_line2=address_line2,
+                landmark=landmark,
                 city=city,
                 state=state,
                 postal_code=postal_code,
@@ -236,21 +307,30 @@ def checkout(request):
             order.save(update_fields=['payment_id'])
 
             try:
-                request.session['last_address'] = {
-                    'email': email,
-                    'first_name': first_name,
-                    'last_name': last_name,
-                    'address': address,
-                    'city': city,
-                    'state': state,
-                    'postal_code': postal_code,
-                    'country': country,
-                    'phone': phone,
-                }
+                # Save the address only with the customer's consent.
+                if save_address:
+                    request.session['last_address'] = {
+                        'email': email,
+                        'first_name': first_name,
+                        'last_name': last_name,
+                        'address': address,
+                        'address_line2': address_line2,
+                        'landmark': landmark,
+                        'city': city,
+                        'state': state,
+                        'postal_code': postal_code,
+                        'country': country,
+                        'phone': phone,
+                    }
                 my_order_ids = request.session.get('my_order_ids', []) or []
                 if order.id not in my_order_ids:
                     my_order_ids.append(order.id)
                 request.session['my_order_ids'] = my_order_ids
+                # Mark this key used and rotate it, so a repeat POST
+                # can never create a second order.
+                request.session['checkout_key_used'] = submitted_key or checkout_key
+                request.session['checkout_key_order_id'] = order.id
+                request.session['checkout_key'] = uuid.uuid4().hex
             except Exception:
                 pass
 
@@ -263,11 +343,11 @@ def checkout(request):
             logging.getLogger(__name__).error(f"Checkout POST error: {err}")
             messages.error(request, f"There was an error placing your order ({err}). Please try again.")
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_wine, date_of_birth_raw
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key
             ))
 
     return render(request, 'orders/checkout.html', _checkout_context(
-        items, subtotal, total, initial_data, contains_wine, initial_date_of_birth
+        items, subtotal, total, initial_data, contains_restricted, initial_date_of_birth, checkout_key
     ))
 
 

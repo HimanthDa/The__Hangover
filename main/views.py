@@ -4,6 +4,7 @@ Views for main pages: Home, About, Contact, Drink History, Wine History.
 
 from datetime import date
 
+from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_POST
@@ -40,9 +41,15 @@ def home(request):
 def age_verify(request):
     """Server-side age check for the homepage gate.
 
-    POST a date of birth; if the visitor is 20 or older, mark the session
-    as age-verified so wine pages can be served. Returns JSON.
+    POST a date of birth; if the visitor meets the configured minimum
+    age, mark the session as age-verified so restricted product pages
+    can be served. Returns JSON.
+
+    Privacy: only the verified flag is stored in the session. The date
+    of birth itself is never kept — the checkout asks for it again if
+    a restricted product is being bought.
     """
+    minimum_age = getattr(settings, 'MINIMUM_AGE', 20)
     dob_raw = (request.POST.get('date_of_birth') or '').strip()
     try:
         year, month, day = (int(part) for part in dob_raw.split('-'))
@@ -56,12 +63,12 @@ def age_verify(request):
             {'ok': False, 'error': 'Date of birth cannot be in the future.'},
             status=400,
         )
-    if calculate_age(dob) >= 20:
+    if calculate_age(dob) >= minimum_age:
         request.session['age_verified'] = True
-        request.session['date_of_birth'] = dob.isoformat()
         return JsonResponse({'ok': True})
     return JsonResponse(
-        {'ok': False, 'error': 'You must be 20 or older to visit The Hangover.'},
+        {'ok': False,
+         'error': f'You must be {minimum_age} or older to visit The Hangover.'},
         status=403,
     )
 

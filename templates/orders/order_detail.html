@@ -11,7 +11,8 @@
   <div class="content-prose">
     <p><strong>Shipping to:</strong><br>
       {{ order.first_name }} {{ order.last_name }}<br>
-      {{ order.address }}<br>
+      {{ order.address }}{% if order.address_line2 %}, {{ order.address_line2 }}{% endif %}<br>
+      {% if order.landmark %}Near {{ order.landmark }}<br>{% endif %}
       {{ order.city }}, {{ order.state }} {{ order.postal_code }}<br>
       {{ order.country }}
     </p>

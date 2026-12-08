@@ -1,0 +1,9 @@
+{# Checkout progress: Cart -> Delivery -> Payment -> Confirmation.
+   Include with current_step='cart' | 'delivery' | 'payment' | 'confirmation'.
+   Uses the .checkout-steps styles already in style.css. #}
+<ol class="checkout-steps" aria-label="Checkout progress">
+  <li{% if current_step == 'cart' %} class="current" aria-current="step"{% elif current_step in 'delivery payment confirmation' %} class="done"{% endif %}>Cart</li>
+  <li{% if current_step == 'delivery' %} class="current" aria-current="step"{% elif current_step in 'payment confirmation' %} class="done"{% endif %}>Delivery</li>
+  <li{% if current_step == 'payment' %} class="current" aria-current="step"{% elif current_step == 'confirmation' %} class="done"{% endif %}>Payment</li>
+  <li{% if current_step == 'confirmation' %} class="current" aria-current="step"{% endif %}>Confirmation</li>
+</ol>

@@ -6,9 +6,14 @@
 (function () {
   'use strict';
 
-  // Age gate: visitors must be 20 or older (site sells wine)
+  // Age gate: visitors must meet the site's minimum age (wine).
+  // The threshold comes from the server (data-min-age on the modal),
+  // so changing MINIMUM_AGE in settings changes this check too.
   var AGE_GATE_KEY = 'hangover_age_verified';
   var ageGateModal = document.getElementById('age-gate-modal');
+  var MIN_AGE = ageGateModal && ageGateModal.getAttribute('data-min-age')
+    ? parseInt(ageGateModal.getAttribute('data-min-age'), 10) || 20
+    : 20;
   if (ageGateModal) {
     var ageFormView = document.getElementById('age-gate-form-view');
     var ageDeniedView = document.getElementById('age-gate-denied-view');
@@ -79,7 +84,7 @@
           return;
         }
         ageError.hidden = true;
-        if (ageFromDob(dob) >= 20) {
+        if (ageFromDob(dob) >= MIN_AGE) {
           try { window.localStorage.setItem(AGE_GATE_KEY, '1'); } catch (err) {}
           postAgeVerification(dobInput.value);
           hideAgeGate();

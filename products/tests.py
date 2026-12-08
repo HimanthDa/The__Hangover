@@ -19,7 +19,8 @@ class CategoryBrowsingTests(TestCase):
             category=self.cat_tea, name='Green Tea', slug='green-tea', brand='BrandY', price=80, description='Tea'
         )
         self.prod_wine = Product.objects.create(
-            category=self.cat_wine, name='Cabernet', slug='cabernet', brand='BrandZ', price=500, description='Wine', alcohol_percentage=13.5
+            category=self.cat_wine, name='Cabernet', slug='cabernet', brand='BrandZ', price=500, description='Wine', alcohol_percentage=13.5,
+            is_restricted=True,
         )
 
     def test_soft_cold_category_unrestricted(self):
@@ -61,3 +62,46 @@ class CategoryBrowsingTests(TestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Cabernet')
+
+
+class RestrictedFlagTests(TestCase):
+    """The is_restricted flag — not the category — decides the gate."""
+
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cat_wine = Category.objects.create(name='Wines', slug='wines')
+        self.restricted_soda = Product.objects.create(
+            category=self.cat_soft, name='Restricted Soda', slug='restricted-soda',
+            brand='BrandX', price=60, description='Soda', is_restricted=True,
+        )
+        self.plain_wine = Product.objects.create(
+            category=self.cat_wine, name='Plain Wine', slug='plain-wine',
+            brand='BrandZ', price=500, description='Wine', alcohol_percentage=12.0,
+            is_restricted=False,
+        )
+
+    def test_restricted_non_wine_product_is_gated(self):
+        url = reverse('products:detail', kwargs={'slug': 'restricted-soda'})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('verify=1', response.url)
+
+    def test_restricted_non_wine_product_after_verification(self):
+        self.client.post(reverse('main:age_verify'), {'date_of_birth': '2000-01-01'})
+        url = reverse('products:detail', kwargs={'slug': 'restricted-soda'})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+
+    def test_unrestricted_wine_is_not_gated(self):
+        # The flag decides, not the category: an admin can unrestrict
+        # a product and it becomes freely browsable.
+        url = reverse('products:detail', kwargs={'slug': 'plain-wine'})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+
+    def test_category_with_restricted_product_is_gated(self):
+        url = reverse('products:list_by_category', kwargs={'category_slug': 'soft-drinks'})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('verify=1', response.url)

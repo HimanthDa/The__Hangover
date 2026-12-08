@@ -48,6 +48,13 @@ class Product(models.Model):
     # Listing
     featured = models.BooleanField(default=False)
     in_stock = models.BooleanField(default=True)
+    # Age-restricted product (wine). Restricted products need age
+    # verification to browse and buy. Set in admin; all wines are
+    # restricted by default (see migration 0003).
+    is_restricted = models.BooleanField(
+        default=False,
+        help_text='Age-restricted product (for example wine).',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

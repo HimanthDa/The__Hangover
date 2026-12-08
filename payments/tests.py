@@ -38,7 +38,7 @@ class PaymentFlowTests(TestCase):
         self.wine = Product.objects.create(
             category=self.cat_wine, name='Test Red', slug='test-red',
             brand='Test Vineyard', price=999, description='Red wine',
-            alcohol_percentage=13.0,
+            alcohol_percentage=13.0, is_restricted=True,
         )
         self.cola = Product.objects.create(
             category=self.cat_soft, name='Test Cola', slug='test-cola',

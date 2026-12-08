@@ -7,65 +7,83 @@
 <div class="container">
   <h1 class="page-title">Checkout</h1>
 
+  {% include 'includes/checkout_steps.html' with current_step='delivery' %}
+
   <div class="checkout-layout">
     <div>
-      <form method="post" action="{% url 'orders:checkout' %}">
+      <form method="post" action="{% url 'orders:checkout' %}" autocomplete="on">
         {% csrf_token %}
+        <input type="hidden" name="checkout_key" value="{{ checkout_key }}">
         <div class="form-row">
           <div class="form-group">
             <label for="email">Email *</label>
-            <input type="email" name="email" id="email" required value="{% if email %}{{ email }}{% elif request.user.is_authenticated %}{{ request.user.email }}{% endif %}">
+            <input type="email" name="email" id="email" required autocomplete="email" value="{% if email %}{{ email }}{% elif request.user.is_authenticated %}{{ request.user.email }}{% endif %}">
           </div>
           <div class="form-group">
             <label for="phone">Phone</label>
-            <input type="text" name="phone" id="phone" placeholder="Optional" value="{{ phone|default:'' }}">
+            <input type="tel" name="phone" id="phone" placeholder="10-digit mobile, e.g. 9876543210" autocomplete="tel" inputmode="numeric" value="{{ phone|default:'' }}">
           </div>
         </div>
         <div class="form-row">
           <div class="form-group">
             <label for="first_name">First name *</label>
-            <input type="text" name="first_name" id="first_name" required value="{% if first_name %}{{ first_name }}{% elif request.user.is_authenticated %}{{ request.user.first_name }}{% endif %}">
+            <input type="text" name="first_name" id="first_name" required autocomplete="given-name" value="{% if first_name %}{{ first_name }}{% elif request.user.is_authenticated %}{{ request.user.first_name }}{% endif %}">
           </div>
           <div class="form-group">
             <label for="last_name">Last name *</label>
-            <input type="text" name="last_name" id="last_name" required value="{% if last_name %}{{ last_name }}{% elif request.user.is_authenticated %}{{ request.user.last_name }}{% endif %}">
+            <input type="text" name="last_name" id="last_name" required autocomplete="family-name" value="{% if last_name %}{{ last_name }}{% elif request.user.is_authenticated %}{{ request.user.last_name }}{% endif %}">
           </div>
         </div>
         <div class="form-group">
-          <label for="address">Address *</label>
-          <textarea name="address" id="address" rows="2" required>{{ address|default:'' }}</textarea>
+          <label for="address">House / flat number *</label>
+          <input type="text" name="address" id="address" required autocomplete="address-line1" placeholder="Flat 302, Sunrise Apartments" value="{{ address|default:'' }}">
+        </div>
+        <div class="form-group">
+          <label for="address_line2">Street / locality</label>
+          <input type="text" name="address_line2" id="address_line2" autocomplete="address-line2" placeholder="MG Road, near City Mall" value="{{ address_line2|default:'' }}">
+        </div>
+        <div class="form-group">
+          <label for="landmark">Landmark (optional)</label>
+          <input type="text" name="landmark" id="landmark" placeholder="Opposite the post office" value="{{ landmark|default:'' }}">
         </div>
         <div class="form-row">
           <div class="form-group">
             <label for="city">City *</label>
-            <input type="text" name="city" id="city" required value="{{ city|default:'' }}">
+            <input type="text" name="city" id="city" required autocomplete="address-level2" value="{{ city|default:'' }}">
           </div>
           <div class="form-group">
             <label for="state">State *</label>
-            <input type="text" name="state" id="state" required value="{{ state|default:'' }}">
+            <input type="text" name="state" id="state" required autocomplete="address-level1" value="{{ state|default:'' }}">
           </div>
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label for="postal_code">Postal code *</label>
-            <input type="text" name="postal_code" id="postal_code" required value="{{ postal_code|default:'' }}">
+            <label for="postal_code">PIN code *</label>
+            <input type="text" name="postal_code" id="postal_code" required autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{6}" title="6-digit PIN code" value="{{ postal_code|default:'' }}">
+          </div>
+          <div class="form-group">
+            <label for="country">Country *</label>
+            <input type="text" name="country" id="country" value="{{ country|default:'INDIA' }}" required autocomplete="country-name">
           </div>
         </div>
-        <div class="form-group">
-          <label for="country">Country *</label>
-          <input type="text" name="country" id="country" value="{{ country|default:'INDIA' }}" required>
-        </div>
-        {% if contains_wine %}
+        {% if contains_restricted %}
         <div class="form-group">
           <label for="date_of_birth">Date of Birth *</label>
-          <input type="date" name="date_of_birth" id="date_of_birth" value="{{ date_of_birth|default:'' }}" required>
+          <input type="date" name="date_of_birth" id="date_of_birth" value="{{ date_of_birth|default:'' }}" required autocomplete="bday">
+          <small style="color:var(--color-text-muted);">Required because your order contains an age-restricted product.</small>
         </div>
         {% endif %}
         <div class="form-group">
-          <label>Payment method</label>
-          <p>Order will be placed first. The payment QR and receipt will appear on the next page.</p>
+          <label>
+            <input type="checkbox" name="save_address" {% if save_address %}checked{% endif %}>
+            Save this address for next time
+          </label>
         </div>
-        <p style="margin-top:1rem;"><strong>Note:</strong> This is a demo; payment is marked complete after you confirm it on the next page.</p>
+        <div class="form-group">
+          <label>Payment method</label>
+          <p>After placing your order you will go to the payment page, where you can pay and check your payment status. Your order is confirmed only after the payment is verified.</p>
+        </div>
+        <p style="margin-top:1rem;"><strong>Note:</strong> This is a demo — no real money is collected. Delivery details are confirmed by the store after you place your order.</p>
         <button type="submit" class="btn btn-primary" style="margin-top:1rem;">Place Order</button>
       </form>
     </div>
@@ -79,7 +97,10 @@
         </li>
         {% endfor %}
       </ul>
+      <p>Subtotal: ₹{{ subtotal }}</p>
+      <p>Delivery: no charges apply yet</p>
       <p class="total">Total: ₹{{ total }}</p>
+      <p style="font-size:0.9rem;color:var(--color-text-muted);">Review your details on the left — you can change anything before placing the order. <a href="{% url 'main:home' %}#faq">Questions? See the FAQ</a> or write to support@thehangover.in.</p>
     </aside>
   </div>
 </div>

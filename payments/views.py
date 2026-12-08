@@ -48,6 +48,7 @@ def pay(request, payment_uuid):
         'demo_mode': is_demo_mode(),
         'verify_form': ManualVerificationForm(),
         'attempts': payment.attempts.order_by('-created_at')[:5],
+        'checkout_step': 'confirmation' if payment.status == 'paid' else 'payment',
     })
 
 

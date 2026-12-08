@@ -33,6 +33,11 @@ class Order(models.Model):
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100)
     address = models.TextField()
+    address_line2 = models.CharField(
+        max_length=255, blank=True, default='',
+        help_text='Street, locality or area',
+    )
+    landmark = models.CharField(max_length=255, blank=True, default='')
     city = models.CharField(max_length=100)
     state = models.CharField(max_length=100, blank=True)
     postal_code = models.CharField(max_length=20)

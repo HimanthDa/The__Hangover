@@ -124,12 +124,12 @@
         </div>
     </footer>
 
-    <!-- Age gate: visitors must be 20 or older (site sells wine) -->
-    <div class="age-gate-modal" id="age-gate-modal" hidden role="dialog" aria-modal="true" aria-labelledby="age-gate-title">
+    <!-- Age gate: visitors must meet the minimum age (site sells wine) -->
+    <div class="age-gate-modal" id="age-gate-modal" data-min-age="{{ minimum_age }}" hidden role="dialog" aria-modal="true" aria-labelledby="age-gate-title">
         <div class="age-gate-backdrop"></div>
         <div class="age-gate-dialog">
             <div id="age-gate-form-view">
-                <h2 class="age-gate-title" id="age-gate-title">Are you 20 or older?</h2>
+                <h2 class="age-gate-title" id="age-gate-title">Are you {{ minimum_age }} or older?</h2>
                 <p class="age-gate-text">The Hangover sells wine, so we need to check your age before you browse. Please enter your date of birth.</p>
                 <form id="age-gate-form" novalidate>
                     <label for="age-gate-dob" class="age-gate-label">Date of birth</label>
@@ -141,8 +141,8 @@
                 </form>
             </div>
             <div id="age-gate-denied-view" hidden>
-                <h2 class="age-gate-title">Sorry, this site is 20+</h2>
-                <p class="age-gate-text">You must be 20 or older to visit The Hangover, because we sell wine. Please come back when you're old enough.</p>
+                <h2 class="age-gate-title">Sorry, this site is {{ minimum_age }}+</h2>
+                <p class="age-gate-text">You must be {{ minimum_age }} or older to visit The Hangover, because we sell wine. Please come back when you're old enough.</p>
                 <div class="age-gate-actions">
                     <button type="button" class="btn btn-secondary" id="age-gate-retry">Entered the wrong date? Try again</button>
                 </div>
