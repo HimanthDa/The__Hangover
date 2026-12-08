@@ -1,0 +1,186 @@
+{% extends 'base.html' %}
+
+{% block title %}My Account{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1 class="page-title">My Account</h1>
+  <p class="page-subtitle">Hi {{ user.first_name|default:user.username }} — your orders, payments, refunds and saved addresses.</p>
+
+  <div class="dashboard-stats">
+    <div class="dashboard-stat">
+      <div class="number">{{ order_count }}</div>
+      <div class="label">Orders</div>
+    </div>
+    <div class="dashboard-stat">
+      <div class="number">{{ payment_count }}</div>
+      <div class="label">Payments</div>
+    </div>
+    <div class="dashboard-stat">
+      <div class="number">{{ refund_count }}</div>
+      <div class="label">Refund requests</div>
+    </div>
+    <div class="dashboard-stat">
+      <div class="number">{{ addresses|length }}</div>
+      <div class="label">Saved addresses</div>
+    </div>
+  </div>
+
+  <p>
+    <a href="{% url 'accounts:settings' %}" class="btn btn-secondary">Account Settings</a>
+    <a href="{% url 'orders:history' %}" class="btn btn-secondary">My Orders</a>
+    <a href="{% url 'payments:history' %}" class="btn btn-secondary">Payment History</a>
+    <a href="{% url 'payments:refunds' %}" class="btn btn-secondary">My Refunds</a>
+    <a href="{% url 'cart:history' %}" class="btn btn-secondary">Cart History</a>
+  </p>
+
+  <div class="dashboard-section">
+    <h2>Recent Orders</h2>
+    {% if recent_orders %}
+    <div class="cart-table-wrap">
+      <table class="cart-table">
+        <thead>
+          <tr><th>Order #</th><th>Date</th><th>Total</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for order in recent_orders %}
+          <tr>
+            <td>{{ order.id }}</td>
+            <td>{{ order.created_at|date:"M d, Y" }}</td>
+            <td>₹{{ order.total }}</td>
+            <td>{{ order.get_status_display }}</td>
+            <td><a href="{% url 'orders:detail' order.id %}" class="btn btn-secondary" style="padding:0.35rem 0.6rem;">Details</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty-state">You haven't placed any orders yet. <a href="{% url 'products:list' %}">Start shopping</a>.</p>
+    {% endif %}
+  </div>
+
+  <div class="dashboard-section">
+    <h2>Recent Payments</h2>
+    {% if recent_payments %}
+    <div class="cart-table-wrap">
+      <table class="cart-table">
+        <thead>
+          <tr><th>Reference</th><th>Amount</th><th>Status</th><th>Date</th></tr>
+        </thead>
+        <tbody>
+          {% for payment in recent_payments %}
+          <tr>
+            <td>{{ payment.provider_order_ref }}</td>
+            <td>₹{{ payment.amount }}</td>
+            <td>{{ payment.get_status_display }}</td>
+            <td>{{ payment.created_at|date:"M d, Y" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty-state">No payments yet. <a href="{% url 'products:list' %}">Start shopping</a>.</p>
+    {% endif %}
+  </div>
+
+  <div class="dashboard-section">
+    <h2>Receipts</h2>
+    {% if recent_receipts %}
+    <ul>
+      {% for order in recent_receipts %}
+      <li>Order #{{ order.id }} — ₹{{ order.total }} — <a href="{% url 'orders:receipt' order.id %}">View receipt</a> · <a href="{% url 'orders:receipt_pdf' order.id %}">PDF</a></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-state">No receipts yet — receipts appear here once a payment is verified.</p>
+    {% endif %}
+  </div>
+
+  <div class="dashboard-section">
+    <h2>Refund Requests</h2>
+    {% if recent_refunds %}
+    <div class="cart-table-wrap">
+      <table class="cart-table">
+        <thead>
+          <tr><th>Payment</th><th>Amount</th><th>Status</th><th>Date</th></tr>
+        </thead>
+        <tbody>
+          {% for refund in recent_refunds %}
+          <tr>
+            <td>{{ refund.payment.provider_order_ref }}</td>
+            <td>₹{{ refund.requested_amount }}</td>
+            <td>{{ refund.get_status_display }}</td>
+            <td>{{ refund.requested_at|date:"M d, Y" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty-state">No refund requests yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="dashboard-section">
+    <h2>Recently Added to Cart</h2>
+    {% if recent_cart %}
+    <ul>
+      {% for item in recent_cart %}
+      <li>{{ item.product.name }} × {{ item.quantity }} — ₹{{ item.line_total }} <small>({{ item.updated_at|date:"M d, Y" }})</small></li>
+      {% endfor %}
+    </ul>
+    <p><a href="{% url 'cart:history' %}" class="btn btn-secondary">View Cart History</a></p>
+    {% else %}
+    <p class="empty-state">Nothing in your cart history yet. Add items to your cart while signed in and they will show up here.</p>
+    {% endif %}
+  </div>
+
+  <div class="dashboard-section" id="addresses">
+    <h2>Saved Addresses</h2>
+    {% if addresses %}
+    <div class="address-grid">
+      {% for address in addresses %}
+      <div class="address-card{% if address.is_default %} address-card--default{% endif %}">
+        <strong>{% if address.label %}{{ address.label }}{% else %}Address{% endif %}{% if address.is_default %} · Default{% endif %}</strong>
+        <p>{{ address.first_name }} {{ address.last_name }}<br>
+        {{ address.address }}{% if address.address_line2 %}, {{ address.address_line2 }}{% endif %}<br>
+        {% if address.landmark %}{{ address.landmark }}<br>{% endif %}
+        {{ address.city }}, {{ address.state }} — {{ address.postal_code }}<br>
+        {{ address.country }}{% if address.phone %} · {{ address.phone }}{% endif %}</p>
+        <p>
+          {% if not address.is_default %}
+          <form action="{% url 'accounts:set_default_address' address.id %}" method="post" style="display:inline;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-secondary" style="padding:0.35rem 0.6rem;">Make default</button>
+          </form>
+          {% endif %}
+          <form action="{% url 'accounts:delete_address' address.id %}" method="post" style="display:inline;" onsubmit="return confirm('Delete this saved address?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-secondary" style="padding:0.35rem 0.6rem;">Delete</button>
+          </form>
+        </p>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-state">No saved addresses yet. Add one below, or tick "Save this address for next time" at checkout.</p>
+    {% endif %}
+
+    <h3>Add a New Address</h3>
+    <form method="post" action="{% url 'accounts:add_address' %}" class="account-form">
+      {% csrf_token %}
+      {% for field in address_form %}
+      <div class="form-group">
+        <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+        {{ field }}
+        {% if field.help_text %}<small style="color:var(--color-text-muted);">{{ field.help_text }}</small>{% endif %}
+        {% if field.errors %}<p class="age-gate-error" role="alert">{{ field.errors|join:", " }}</p>{% endif %}
+      </div>
+      {% endfor %}
+      <button type="submit" class="btn btn-primary">Save Address</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

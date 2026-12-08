@@ -44,6 +44,16 @@ def _user_can_view_order(user, order):
     return user.is_authenticated and (order.user_id == user.id or user.is_staff)
 
 def _get_last_address_data(request):
+    """Prefill for the checkout form, least specific first so each
+    layer below overrides the one above:
+
+    1. The address from their most recent order.
+    2. The customer's default saved address (Phase 8).
+    3. The address from the last checkout where they ticked
+       "Save this address" (session) — the most recent one used.
+    4. An explicitly chosen saved address (?saved_address=<id>).
+    A chosen address that is not theirs is ignored silently.
+    """
     default_data = {
         'email': '',
         'first_name': '',
@@ -58,11 +68,11 @@ def _get_last_address_data(request):
         'phone': '',
         'save_address': 'on',
     }
-
-    saved_data = request.session.get('last_address', {})
-    data = {**default_data, **saved_data}
+    data = dict(default_data)
 
     if request.user.is_authenticated:
+        from accounts.models import SavedAddress
+
         last_order = Order.objects.filter(user=request.user).order_by('-created_at').first()
         if last_order:
             data.update({
@@ -78,8 +88,64 @@ def _get_last_address_data(request):
                 'country': last_order.country,
                 'phone': last_order.phone,
             })
+        default_address = SavedAddress.objects.filter(
+            user=request.user, is_default=True).first()
+        if default_address is not None:
+            data.update(default_address.as_checkout_data())
 
+    saved_data = request.session.get('last_address', {})
+    data.update(saved_data)
+
+    if request.user.is_authenticated:
+        from accounts.models import SavedAddress
+        chosen_id = request.GET.get('saved_address', '').strip()
+        if chosen_id.isdigit():
+            chosen = SavedAddress.objects.filter(
+                id=int(chosen_id), user=request.user).first()
+            if chosen is not None:
+                data.update(chosen.as_checkout_data())
+                data['email'] = request.user.email or data.get('email', '')
+
+    data['saved_addresses'] = _saved_addresses_for(request)
     return data
+
+
+def _saved_addresses_for(request):
+    """The logged-in customer's saved addresses, for the checkout
+    picker. Guests get an empty list."""
+    if not request.user.is_authenticated:
+        return []
+    from accounts.models import SavedAddress
+    return list(SavedAddress.objects.filter(user=request.user))
+
+
+def _save_address_for_user(request, form_data):
+    """Save the checkout address as a SavedAddress for a logged-in
+    customer who ticked "Save this address". An identical address is
+    never duplicated; the first saved address becomes the default."""
+    if not request.user.is_authenticated:
+        return None
+    from accounts.models import SavedAddress
+    data = {
+        'first_name': form_data.get('first_name', ''),
+        'last_name': form_data.get('last_name', ''),
+        'phone': form_data.get('phone', ''),
+        'address': form_data.get('address', ''),
+        'address_line2': form_data.get('address_line2', ''),
+        'landmark': form_data.get('landmark', ''),
+        'city': form_data.get('city', ''),
+        'state': form_data.get('state', ''),
+        'postal_code': form_data.get('postal_code', ''),
+        'country': form_data.get('country', 'INDIA'),
+    }
+    if SavedAddress.find_duplicate(request.user, data) is not None:
+        return None
+    address = SavedAddress.objects.create(user=request.user, **data)
+    if not SavedAddress.objects.filter(
+            user=request.user, is_default=True).exclude(
+            pk=address.pk).exists():
+        address.set_default()
+    return address
 
 
 def _cart_contains_restricted(items):
@@ -252,6 +318,7 @@ def checkout(request):
             'country': country,
             'phone': phone,
             'save_address': save_address,
+            'saved_addresses': _saved_addresses_for(request),
         }
 
         # Delivery for the submitted PIN: the fee is computed from the
@@ -371,6 +438,9 @@ def checkout(request):
                         'country': country,
                         'phone': phone,
                     }
+                    # For a signed-in customer, also keep it as a saved
+                    # address for My Account and the next checkout.
+                    _save_address_for_user(request, form_data)
                 my_order_ids = request.session.get('my_order_ids', []) or []
                 if order.id not in my_order_ids:
                     my_order_ids.append(order.id)

@@ -33,6 +33,7 @@
                     <div class="account-menu">
                         <button type="button" class="account-toggle" aria-haspopup="true" aria-expanded="false">Account ▾</button>
                         <div class="account-dropdown">
+                            <a href="{% url 'accounts:account' %}">My Account</a>
                             {% if user.is_staff %}
                                 <a href="{% url 'accounts:dashboard' %}">Dashboard</a>
                                 <a href="{% url 'admin:index' %}">Admin</a>

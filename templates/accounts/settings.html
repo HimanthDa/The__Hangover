@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+
+{% block title %}Account Settings{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1 class="page-title">Account Settings</h1>
+  <p class="page-subtitle">Your name, email and password. <a href="{% url 'accounts:account' %}">Back to My Account</a></p>
+
+  <div class="dashboard-section">
+    <h2>Your Details</h2>
+    <form method="post" class="account-form">
+      {% csrf_token %}
+      {% for field in profile_form %}
+      <div class="form-group">
+        <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+        {{ field }}
+        {% if field.errors %}<p class="age-gate-error" role="alert">{{ field.errors|join:", " }}</p>{% endif %}
+      </div>
+      {% endfor %}
+      <button type="submit" name="update_profile" class="btn btn-primary">Save Details</button>
+    </form>
+    {% if date_of_birth %}
+    <p style="margin-top:1rem;">Date of birth on file: <strong>{{ date_of_birth|date:"M d, Y" }}</strong>. It is used to check the age rule for wine and other restricted products, and can only be changed at checkout.</p>
+    {% else %}
+    <p style="margin-top:1rem;">No date of birth on file yet. It is asked at checkout when your order contains an age-restricted product.</p>
+    {% endif %}
+  </div>
+
+  <div class="dashboard-section">
+    <h2>Change Password</h2>
+    <form method="post" class="account-form">
+      {% csrf_token %}
+      {% for field in password_form %}
+      <div class="form-group">
+        <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} *{% endif %}</label>
+        {{ field }}
+        {% if field.help_text %}<small style="color:var(--color-text-muted);">{{ field.help_text }}</small>{% endif %}
+        {% if field.errors %}<p class="age-gate-error" role="alert">{{ field.errors|join:", " }}</p>{% endif %}
+      </div>
+      {% endfor %}
+      <button type="submit" name="change_password" class="btn btn-primary">Change Password</button>
+    </form>
+    <p style="margin-top:1rem;">Changing your password here keeps you signed in — you will not be logged out.</p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% load humanize %}
+{# One standard product card, used by the product list and the home page
+   featured section, so both stay identical. The description is
+   clamped to two lines by CSS (.product-card-desc), not truncated
+   in the template, so the full text stays in the page. #}
+<article class="product-card">
+  <a href="{% url 'products:detail' product.slug %}">
+    {% if product.image_url %}
+      <img src="{{ product.image_url }}" alt="{{ product.name }}" class="product-card-image" loading="lazy">
+    {% else %}
+      <div class="product-card-image" style="display:flex;align-items:center;justify-content:center;color:#999;">No image</div>
+    {% endif %}
+  </a>
+  <div class="product-card-body">
+    <a href="{% url 'products:detail' product.slug %}" style="text-decoration:none;color:inherit;">
+      <h3 class="product-card-title">{{ product.name }}</h3>
+      <p class="product-card-brand">{{ product.brand }}</p>
+      <p class="product-card-desc">{{ product.description }}</p>
+    </a>
+    <p class="product-card-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.volume %} · {{ product.volume }}{% endif %}</p>
+    <div class="product-card-actions">
+      <form action="{% url 'cart:add' product.id %}" method="post" class="product-card-form">
+        {% csrf_token %}
+        <input type="hidden" name="quantity" value="1">
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" class="btn btn-primary">Add to Cart</button>
+      </form>
+    </div>
+  </div>
+</article>

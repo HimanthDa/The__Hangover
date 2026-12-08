@@ -1013,6 +1013,46 @@ body.age-gate-open {
   margin: 0 0 1rem;
 }
 
+/* My Account: saved address cards and account forms. */
+.address-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.address-card {
+  background: var(--color-white);
+  border: 1px solid var(--color-cream-dark);
+  border-radius: var(--radius);
+  padding: 1rem 1.25rem;
+}
+
+.address-card--default {
+  border-color: var(--color-wine-dark);
+  border-width: 2px;
+}
+
+.address-card p {
+  margin: 0.5rem 0;
+}
+
+.account-form {
+  max-width: 560px;
+}
+
+.account-form input[type="text"],
+.account-form input[type="email"],
+.account-form input[type="tel"],
+.account-form input[type="password"] {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-cream-dark);
+  border-radius: var(--radius);
+  font-size: 1rem;
+  font-family: var(--font-body);
+}
+
 /* Filters (product list) */
 .filters-bar {
   display: flex;

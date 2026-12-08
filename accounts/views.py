@@ -3,16 +3,22 @@ User authentication: login, signup, logout.
 Card history and staff admin dashboard.
 """
 
-from django.shortcuts import render, redirect
-from django.contrib.auth import login, logout, authenticate, get_user_model
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth import (
+    login, logout, authenticate, get_user_model, update_session_auth_hash,
+)
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib import messages
 from django.db.models import Count, Sum
 from django.db.models import Q
 from django.utils.dateparse import parse_date
 from products.models import Product, Category
 from orders.models import Order
-from .models import CustomerProfile, SavedCard
+from payments.models import Payment, Refund
+from cart.models import CartHistory
+from .models import CustomerProfile, SavedCard, SavedAddress
+from .forms import ProfileForm, SavedAddressForm
 
 User = get_user_model()
 
@@ -117,6 +123,138 @@ def card_history_view(request):
     payments, so this page now redirects to Payment History."""
     messages.info(request, 'Saved Cards has been replaced by Payment History.')
     return redirect('payments:history')
+
+
+@login_required
+def account_view(request):
+    """Customer account dashboard: orders, payments, refunds, receipts,
+    cart history and saved addresses in one place.
+
+    Staff keep the admin dashboard at /accounts/dashboard/; this page
+    is for every logged-in customer.
+    """
+    user = request.user
+    recent_orders = Order.objects.filter(user=user).order_by(
+        '-created_at')[:5]
+    recent_payments = Payment.objects.filter(
+        user=user).order_by('-created_at')[:5]
+    recent_refunds = Refund.objects.filter(
+        payment__user=user).order_by('-requested_at')[:5]
+    recent_receipts = Order.objects.filter(
+        user=user, payments__status='paid').distinct().order_by(
+        '-created_at')[:5]
+    recent_cart = CartHistory.objects.filter(
+        user=user).select_related('product').order_by('-updated_at')[:5]
+    addresses = SavedAddress.objects.filter(user=user)
+    return render(request, 'accounts/account.html', {
+        'recent_orders': recent_orders,
+        'recent_payments': recent_payments,
+        'recent_refunds': recent_refunds,
+        'recent_receipts': recent_receipts,
+        'recent_cart': recent_cart,
+        'addresses': addresses,
+        'address_form': SavedAddressForm(),
+        'order_count': Order.objects.filter(user=user).count(),
+        'payment_count': Payment.objects.filter(user=user).count(),
+        'refund_count': Refund.objects.filter(payment__user=user).count(),
+    })
+
+
+@login_required
+def settings_view(request):
+    """Account settings: name/email and password change.
+
+    The password change happens in-session (Django's
+    PasswordChangeForm), so no email backend is needed. The date of
+    birth is shown read-only: it is used for age-restricted products
+    and is set at checkout, not edited here.
+    """
+    profile = getattr(request.user, 'customer_profile', None)
+    if request.method == 'POST':
+        if 'update_profile' in request.POST:
+            profile_form = ProfileForm(
+                request.POST, instance=request.user)
+            password_form = PasswordChangeForm(request.user)
+            if profile_form.is_valid():
+                profile_form.save()
+                messages.success(request, 'Your details were updated.')
+                return redirect('accounts:settings')
+        elif 'change_password' in request.POST:
+            profile_form = ProfileForm(instance=request.user)
+            password_form = PasswordChangeForm(request.user, request.POST)
+            if password_form.is_valid():
+                user = password_form.save()
+                update_session_auth_hash(request, user)
+                messages.success(
+                    request, 'Your password was changed. You stay signed in.')
+                return redirect('accounts:settings')
+    else:
+        profile_form = ProfileForm(instance=request.user)
+        password_form = PasswordChangeForm(request.user)
+    return render(request, 'accounts/settings.html', {
+        'profile_form': profile_form,
+        'password_form': password_form,
+        'date_of_birth': profile.date_of_birth if profile else None,
+    })
+
+
+@login_required
+def add_address_view(request):
+    """Save a new delivery address from the My Account page."""
+    if request.method != 'POST':
+        return redirect('accounts:account')
+    form = SavedAddressForm(request.POST)
+    if not form.is_valid():
+        for field, errors in form.errors.items():
+            for error in errors:
+                messages.error(request, f'{field}: {error}')
+        return redirect('accounts:account')
+    address = form.save(commit=False)
+    address.user = request.user
+    duplicate = SavedAddress.find_duplicate(
+        request.user, form.cleaned_data)
+    if duplicate is not None:
+        messages.info(
+            request, 'That address is already saved.')
+        return redirect('accounts:account')
+    address.save()
+    if address.is_default:
+        address.set_default()
+    elif not SavedAddress.objects.filter(
+            user=request.user, is_default=True).exists():
+        # The first saved address becomes the default.
+        address.set_default()
+    messages.success(request, 'Address saved.')
+    return redirect('accounts:account')
+
+
+@login_required
+def set_default_address_view(request, address_id):
+    """Make one saved address the default for checkout prefill."""
+    address = get_object_or_404(
+        SavedAddress, id=address_id, user=request.user)
+    if request.method == 'POST':
+        address.set_default()
+        messages.success(request, 'Default address updated.')
+    return redirect('accounts:account')
+
+
+@login_required
+def delete_address_view(request, address_id):
+    """Delete one of the customer's saved addresses."""
+    address = get_object_or_404(
+        SavedAddress, id=address_id, user=request.user)
+    if request.method == 'POST':
+        was_default = address.is_default
+        address.delete()
+        if was_default:
+            messages.info(
+                request,
+                'Address deleted. No default address is set now — '
+                'pick another one as default from My Account.')
+        else:
+            messages.success(request, 'Address deleted.')
+    return redirect('accounts:account')
 
 
 @login_required
