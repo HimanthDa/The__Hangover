@@ -9,8 +9,13 @@ no webhook to verify yet. When a provider is approved and onboarded:
 2. Implement signature verification here using the provider's official
    documentation, validating against the raw request body.
 3. Deduplicate events by provider event ID before processing.
-4. Apply the verified result through payments.services
-   (mark_payment_paid / mark_payment_failed), which are idempotent.
+4. Apply a verified success through
+   payments.services.apply_provider_success, which checks the amount
+   and currency against the Payment record before marking anything
+   paid, and is idempotent — so a duplicate webhook, a late success
+   notification, or a repeated delivery can never confirm an order
+   twice or pay out a wrong amount. Apply failures through
+   mark_payment_failed, which is also idempotent.
 5. Return 200 only after the event has been durably recorded.
 
 Never trust a webhook payload that fails signature verification, and

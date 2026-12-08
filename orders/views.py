@@ -368,6 +368,11 @@ def order_confirmation(request, order_id):
     payment = order.payments.order_by('-created_at').first()
     if payment is None:
         payment = create_payment_for_order(order, request.user)
+    elif payment.status in ('failed', 'expired'):
+        # The old session is finished and cannot be reused. A retry
+        # starts a fresh payment session for the same order — this is
+        # what the "Try a New Payment" button relies on.
+        payment = create_payment_for_order(order, request.user)
     return redirect('payments:pay', payment_uuid=payment.uuid)
 
 

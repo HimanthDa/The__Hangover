@@ -15,7 +15,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Payment, PaymentAttempt, PaymentEvent
+from .models import Payment, PaymentAttempt, PaymentEvent, Refund
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +29,19 @@ def is_demo_mode():
 
 
 def generate_provider_order_ref(order):
-    """Unique, customer-facing payment reference, e.g. THG-20261208-000123."""
-    return f"THG-{timezone.localdate().strftime('%Y%m%d')}-{order.id:06d}"
+    """Unique, customer-facing payment reference, e.g. THG-20261208-000123.
+
+    One order can have several payment sessions (a failed attempt
+    followed by a retry), so the reference must be unique per payment,
+    not per order. Retries get a -2, -3 suffix on the same base.
+    """
+    base = f"THG-{timezone.localdate().strftime('%Y%m%d')}-{order.id:06d}"
+    ref = base
+    n = 2
+    while Payment.objects.filter(provider_order_ref=ref).exists():
+        ref = f"{base}-{n}"
+        n += 1
+    return ref
 
 
 def _log_event(payment, old_status, new_status, actor='', note=''):
@@ -174,29 +185,81 @@ def request_manual_verification(payment, customer_reference, actor=''):
 
     This does NOT mark the payment paid. It moves it to 'processing'
     so an admin can verify the reference against the bank statement.
+    If the same reference was already submitted on another payment,
+    that is flagged in the audit trail — a duplicate reference is a
+    sign of a mistake or of one payment being claimed twice.
     """
     if not customer_reference or not customer_reference.strip():
         raise ValueError('A transaction reference is required.')
+    reference = customer_reference.strip()[:100]
     with transaction.atomic():
         locked = Payment.objects.select_for_update().get(pk=payment.pk)
         if locked.status in FINAL_STATUSES:
             return False
+        duplicate = (
+            Payment.objects.filter(customer_reference=reference)
+            .exclude(pk=locked.pk)
+            .values_list('provider_order_ref', flat=True)
+            .first()
+        )
         old = locked.status
         locked.status = 'processing'
-        locked.customer_reference = customer_reference.strip()[:100]
+        locked.customer_reference = reference
         locked.verification_requested_at = timezone.now()
         locked.save(update_fields=[
             'status', 'customer_reference', 'verification_requested_at',
             'updated_at',
         ])
+        note = f'Customer submitted reference {reference}.'
+        event_note = 'Manual verification requested.'
+        if duplicate:
+            note += f' Possible duplicate: also on {duplicate}.'
+            event_note = (
+                'Manual verification requested. Possible duplicate '
+                f'reference: also submitted on {duplicate}.'
+            )
+            logger.warning(
+                'Duplicate UTR %s submitted on %s (also on %s)',
+                reference, locked.provider_order_ref, duplicate,
+            )
         PaymentAttempt.objects.create(
             payment=locked, attempt_no=_next_attempt_no(locked),
-            status='processing',
-            note=f'Customer submitted reference {locked.customer_reference}.',
+            status='processing', note=note[:255],
         )
         _log_event(locked, old, 'processing', actor=actor or 'customer',
-                   note='Manual verification requested.')
+                   note=event_note[:255])
     return True
+
+
+def apply_provider_success(payment, provider_payment_ref, amount, currency,
+                           actor=''):
+    """Apply a provider's success notification. For the future webhook.
+
+    The amount and currency are checked against the Payment record
+    before anything is marked paid, so a wrong-amount or wrong-
+    currency notification can never confirm an order. Idempotent:
+    a duplicate success notification for an already-paid payment
+    returns False and changes nothing.
+    """
+    amount = Decimal(str(amount))
+    if amount != Decimal(str(payment.amount)):
+        raise ValueError(
+            f'Provider amount {amount} does not match '
+            f'payment amount {payment.amount}.'
+        )
+    if (currency or '').upper() != (payment.currency or '').upper():
+        raise ValueError(
+            f'Provider currency {currency} does not match '
+            f'payment currency {payment.currency}.'
+        )
+    if provider_payment_ref:
+        Payment.objects.filter(pk=payment.pk).update(
+            provider_payment_ref=provider_payment_ref[:200],
+        )
+    return mark_payment_paid(
+        payment, verified_reference=provider_payment_ref or '',
+        actor=actor,
+    )
 
 
 def simulate_payment(payment, outcome, actor='demo'):
@@ -262,6 +325,208 @@ def expire_stale_payments():
                            note='Expired by reconciliation.')
                 count += 1
     return count
+
+
+# ----------------------------------------------------------------------
+# Refunds
+# ----------------------------------------------------------------------
+
+REFUND_COMMITTED_STATUSES = {'approved', 'processing', 'completed'}
+# A refund request is still undecided while it awaits an admin decision.
+# Once it is approved (money committed) or rejected, the customer may
+# open a new request for the remainder — the refundable balance cap
+# still applies, so the total can never exceed what was paid.
+REFUND_UNDECIDED_STATUSES = {'requested', 'under_review'}
+
+
+def _committed_refund_total(payment):
+    """Money already promised back for this payment (approved or later)."""
+    from django.db.models import Sum
+    total = payment.refunds.filter(
+        status__in=REFUND_COMMITTED_STATUSES,
+    ).aggregate(total=Sum('approved_amount'))['total']
+    return total or Decimal('0')
+
+
+def refundable_balance(payment):
+    """How much of this payment can still be refunded.
+
+    Zero unless the payment is paid (or partly refunded already).
+    The cumulative total of all refunds can never exceed what was paid.
+    """
+    if payment.status not in ('paid', 'partially_refunded'):
+        return Decimal('0')
+    balance = Decimal(str(payment.amount)) - _committed_refund_total(payment)
+    return max(balance, Decimal('0'))
+
+
+def _sync_payment_refund_state(payment):
+    """Recompute refunded_amount and payment status from the refunds.
+
+    Called after any refund approval, completion, failure or rejection
+    that changes the committed total. Keeps the payment status honest:
+    'refunded' only when everything paid is promised back.
+    """
+    total = _committed_refund_total(payment)
+    payment.refunded_amount = total
+    if total >= Decimal(str(payment.amount)):
+        payment.status = 'refunded'
+    elif total > 0:
+        payment.status = 'partially_refunded'
+    elif payment.status in ('partially_refunded', 'refunded'):
+        payment.status = 'paid'
+    payment.save(update_fields=['refunded_amount', 'status', 'updated_at'])
+
+
+def request_refund(payment, user, amount, reason, actor=''):
+    """Customer requests a refund for a verified payment.
+
+    A request never moves money by itself: it creates a Refund in
+    'requested' for an admin to review. Validates eligibility —
+    the payment must be paid, the amount must be positive and within
+    the refundable balance, and there must be no other open refund
+    request for the same payment.
+    """
+    amount = Decimal(str(amount))
+    if amount <= 0:
+        raise ValueError('Refund amount must be more than zero.')
+    with transaction.atomic():
+        locked = Payment.objects.select_for_update().get(pk=payment.pk)
+        if locked.status not in ('paid', 'partially_refunded'):
+            raise ValueError(
+                'Refunds can only be requested for a verified payment.'
+            )
+        if amount > refundable_balance(locked):
+            raise ValueError(
+                f'Only ₹{refundable_balance(locked)} can still be refunded '
+                f'for this payment.'
+            )
+        if locked.refunds.filter(status__in=REFUND_UNDECIDED_STATUSES).exists():
+            raise ValueError(
+                'A refund request for this payment is already open.'
+            )
+        refund = Refund.objects.create(
+            payment=locked,
+            order=locked.order,
+            user=user if getattr(user, 'is_authenticated', False) else None,
+            requested_amount=amount,
+            reason=(reason or '').strip(),
+            status='requested',
+        )
+        _log_event(
+            locked, locked.status, locked.status, actor=actor or 'customer',
+            note=f'Refund requested: ₹{amount}.',
+        )
+    return refund
+
+
+def approve_refund(refund, amount=None, actor=''):
+    """Admin approves a refund request (money is promised back).
+
+    The approved amount defaults to the requested amount and may be
+    reduced, but never raised above the refundable balance. The
+    payment's refunded total and status are updated; the money itself
+    moves only when the refund is completed.
+    """
+    with transaction.atomic():
+        locked_refund = Refund.objects.select_for_update().get(pk=refund.pk)
+        if locked_refund.status not in ('requested', 'under_review'):
+            return False
+        payment = Payment.objects.select_for_update().get(
+            pk=locked_refund.payment_id,
+        )
+        approved = (
+            Decimal(str(amount)) if amount is not None
+            else Decimal(str(locked_refund.requested_amount))
+        )
+        if approved <= 0:
+            raise ValueError('Approved amount must be more than zero.')
+        if approved > refundable_balance(payment):
+            raise ValueError(
+                f'Only ₹{refundable_balance(payment)} can still be refunded '
+                f'for this payment.'
+            )
+        locked_refund.approved_amount = approved
+        locked_refund.status = 'approved'
+        locked_refund.approved_at = timezone.now()
+        locked_refund.save(update_fields=[
+            'approved_amount', 'status', 'approved_at', 'updated_at',
+        ])
+        old_status = payment.status
+        _sync_payment_refund_state(payment)
+        _log_event(
+            payment, old_status, payment.status, actor=actor,
+            note=f'Refund approved: ₹{approved}.',
+        )
+    return True
+
+
+def complete_refund(refund, provider_refund_ref='', actor=''):
+    """Admin records that the refund money was actually returned."""
+    with transaction.atomic():
+        locked_refund = Refund.objects.select_for_update().get(pk=refund.pk)
+        if locked_refund.status not in ('approved', 'processing'):
+            return False
+        payment = Payment.objects.select_for_update().get(
+            pk=locked_refund.payment_id,
+        )
+        locked_refund.status = 'completed'
+        locked_refund.completed_at = timezone.now()
+        if provider_refund_ref:
+            locked_refund.provider_refund_ref = provider_refund_ref[:200]
+        locked_refund.save(update_fields=[
+            'status', 'completed_at', 'provider_refund_ref', 'updated_at',
+        ])
+        old_status = payment.status
+        _sync_payment_refund_state(payment)
+        _log_event(
+            payment, old_status, payment.status, actor=actor,
+            note=f'Refund completed: ₹{locked_refund.approved_amount}.',
+        )
+    return True
+
+
+def reject_refund(refund, actor='', note=''):
+    """Admin rejects a refund request. The payment is untouched."""
+    with transaction.atomic():
+        locked_refund = Refund.objects.select_for_update().get(pk=refund.pk)
+        if locked_refund.status not in ('requested', 'under_review'):
+            return False
+        locked_refund.status = 'rejected'
+        if note:
+            locked_refund.admin_notes = note[:1000]
+        locked_refund.save(update_fields=[
+            'status', 'admin_notes', 'updated_at',
+        ])
+        _log_event(
+            locked_refund.payment, locked_refund.payment.status,
+            locked_refund.payment.status, actor=actor,
+            note=f'Refund rejected: ₹{locked_refund.requested_amount}.',
+        )
+    return True
+
+
+def fail_refund(refund, actor=''):
+    """An approved refund failed to go through (provider/bank error).
+
+    The promised money is released back to the refundable balance.
+    """
+    with transaction.atomic():
+        locked_refund = Refund.objects.select_for_update().get(pk=refund.pk)
+        if locked_refund.status not in ('approved', 'processing'):
+            return False
+        payment = Payment.objects.select_for_update().get(
+            pk=locked_refund.payment_id,
+        )
+        locked_refund.status = 'failed'
+        locked_refund.save(update_fields=['status', 'updated_at'])
+        old_status = payment.status
+        _sync_payment_refund_state(payment)
+        _log_event(
+            payment, old_status, payment.status, actor=actor,
+            note=f'Refund failed: ₹{locked_refund.approved_amount}.',
+        )
+    return True
 
 
 def can_access_order(request, order):

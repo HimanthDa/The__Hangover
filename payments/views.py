@@ -11,15 +11,17 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from .forms import ManualVerificationForm
-from .models import PAYMENT_STATUSES, Payment
+from .forms import ManualVerificationForm, RefundRequestForm
+from .models import PAYMENT_STATUSES, Payment, Refund
 from .ratelimit import rate_limit
 from .services import (
     can_access_payment,
     get_payment_qr_data_uri,
     is_demo_mode,
+    refundable_balance,
     refresh_payment_status,
     request_manual_verification,
+    request_refund,
     simulate_payment,
 )
 
@@ -49,6 +51,8 @@ def pay(request, payment_uuid):
         'verify_form': ManualVerificationForm(),
         'attempts': payment.attempts.order_by('-created_at')[:5],
         'checkout_step': 'confirmation' if payment.status == 'paid' else 'payment',
+        'refunds': payment.refunds.order_by('-requested_at'),
+        'refundable': refundable_balance(payment),
     })
 
 
@@ -143,9 +147,74 @@ def webhook(request):
 
     No live provider is configured, so this always declines. When a
     provider is approved, verify its signature here (see webhooks.py)
-    and apply the result through the services layer.
+    and apply the result through apply_provider_success, which checks
+    the amount and currency against the Payment record and is
+    idempotent, so a duplicate webhook cannot double-process a payment.
     """
     raise Http404('No payment provider is configured.')
+
+
+def request_refund_view(request, payment_uuid):
+    """Customer requests a refund for a verified payment.
+
+    Works for logged-in customers and for guests from the session
+    that created the order. A request only opens a review — no money
+    moves until an admin approves and completes it.
+    """
+    payment = _get_payment_for_request(request, payment_uuid)
+    if payment is None:
+        return redirect('main:home')
+    balance = refundable_balance(payment)
+    existing = payment.refunds.order_by('-requested_at')
+    if request.method == 'POST':
+        if payment.status not in ('paid', 'partially_refunded'):
+            messages.error(
+                request, 'Refunds can only be requested for a verified payment.',
+            )
+            return redirect('payments:pay', payment_uuid=payment.uuid)
+        form = RefundRequestForm(request.POST)
+        if form.is_valid():
+            try:
+                refund = request_refund(
+                    payment, request.user,
+                    form.cleaned_data['amount'],
+                    form.cleaned_data['reason'],
+                    actor=request.user.username if request.user.is_authenticated else 'guest',
+                )
+            except ValueError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(
+                    request,
+                    f'Refund request received for ₹{refund.requested_amount}. '
+                    'The store will review it and update the status here.',
+                )
+                if request.user.is_authenticated:
+                    return redirect('payments:refunds')
+                return redirect('payments:pay', payment_uuid=payment.uuid)
+        else:
+            messages.error(request, 'Check the refund amount and reason.')
+    else:
+        form = RefundRequestForm(initial={'amount': balance})
+    return render(request, 'payments/refund_request.html', {
+        'payment': payment,
+        'order': payment.order,
+        'form': form,
+        'balance': balance,
+        'refunds': existing,
+        'demo_mode': is_demo_mode(),
+    })
+
+
+@login_required(login_url='accounts:login')
+def refund_list(request):
+    """Customer refund history: every request, with its current status."""
+    refunds = Refund.objects.filter(
+        user=request.user,
+    ).select_related('payment', 'order').order_by('-requested_at')
+    paginator = Paginator(refunds, 20)
+    page = paginator.get_page(request.GET.get('page'))
+    return render(request, 'payments/refunds.html', {'page': page})
 
 
 @login_required(login_url='accounts:login')

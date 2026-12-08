@@ -41,13 +41,34 @@
             <a href="{% url 'main:home' %}" class="btn btn-secondary">Continue Shopping</a>
           </div>
         </div>
+        {% if refundable and refundable > 0 %}
+        <hr style="border: none; border-top: 1px solid #eee; margin: 1.5rem 0;">
+        <h3 style="margin-bottom: 0.5rem;">Need a refund?</h3>
+        <p style="color: #666; font-size: 0.95rem;">Up to ₹{{ refundable }} can be refunded for this payment. The store reviews every request — a request does not move money by itself.</p>
+        <p><a href="{% url 'payments:request_refund' payment.uuid %}" class="btn btn-secondary">Request a Refund</a></p>
+        {% endif %}
+        {% if refunds %}
+        <hr style="border: none; border-top: 1px solid #eee; margin: 1.5rem 0;">
+        <h3 style="margin-bottom: 0.5rem;">Refunds for this payment</h3>
+        <ul>
+          {% for refund in refunds %}
+          <li>₹{{ refund.requested_amount }} — {{ refund.get_status_display }}{% if refund.approved_amount %} (approved ₹{{ refund.approved_amount }}){% endif %} · {{ refund.requested_at|date:"M d, Y" }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
       {% elif payment.status == 'failed' %}
         <p style="color: #b3261e;">This payment failed{% if payment.failure_reason %}: {{ payment.failure_reason }}{% endif %}.</p>
-        <p style="color: #555;">You have not been charged for this attempt. You can start a new payment from your order.</p>
-        <p><a href="{% url 'orders:detail' order.id %}" class="btn btn-primary">Back to Order</a></p>
+        <p style="color: #555;">You have not been charged for this attempt. You can start a new payment from your order — it will not charge you twice for the same order.</p>
+        <p style="display: flex; gap: 1rem; flex-wrap: wrap;">
+          <a href="{% url 'orders:confirmation' order.id %}" class="btn btn-primary">Try a New Payment</a>
+          <a href="{% url 'orders:detail' order.id %}" class="btn btn-secondary">Back to Order</a>
+        </p>
       {% elif payment.status == 'expired' %}
         <p style="color: #555;">This payment session has expired. Start a new payment attempt from your order — your cart and order details are unchanged.</p>
-        <p><a href="{% url 'orders:detail' order.id %}" class="btn btn-primary">Back to Order</a></p>
+        <p style="display: flex; gap: 1rem; flex-wrap: wrap;">
+          <a href="{% url 'orders:confirmation' order.id %}" class="btn btn-primary">Try a New Payment</a>
+          <a href="{% url 'orders:detail' order.id %}" class="btn btn-secondary">Back to Order</a>
+        </p>
       {% elif payment.status == 'processing' %}
         <p>Your payment is being verified. We check the transaction reference you submitted against our records before confirming the order.</p>
         <p style="color: #555;">Do not pay again for this order until the status changes — a duplicate payment cannot be refunded automatically.</p>

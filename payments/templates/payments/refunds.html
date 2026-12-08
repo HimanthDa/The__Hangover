@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+
+{% block title %}My Refunds{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1 class="page-title">My Refunds</h1>
+  <p><a href="{% url 'payments:history' %}">Back to Payment History</a></p>
+
+  {% if page %}
+  <div class="cart-table-wrap">
+    <table class="cart-table">
+      <thead>
+        <tr>
+          <th>Order</th>
+          <th>Payment reference</th>
+          <th>Requested</th>
+          <th>Approved</th>
+          <th>Status</th>
+          <th>Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for refund in page %}
+        <tr>
+          <td><a href="{% url 'orders:detail' refund.order.id %}">#{{ refund.order.id }}</a></td>
+          <td>{{ refund.payment.provider_order_ref }}</td>
+          <td>₹{{ refund.requested_amount }}</td>
+          <td>{% if refund.approved_amount %}₹{{ refund.approved_amount }}{% else %}—{% endif %}</td>
+          <td>{{ refund.get_status_display }}</td>
+          <td>{{ refund.requested_at|date:"M d, Y H:i" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.has_other_pages %}
+  <div style="margin-top:1rem;">
+    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="empty-state">
+    <p>You have no refund requests yet.</p>
+    <a href="{% url 'payments:history' %}" class="btn btn-primary">View Payment History</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

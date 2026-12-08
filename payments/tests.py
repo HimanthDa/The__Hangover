@@ -30,6 +30,19 @@ def _checkout_data(dob='2000-01-01'):
     }
 
 
+def _add_to_cart(client, product):
+    response = client.post(
+        reverse('cart:add', args=[product.id]), {'quantity': '1'},
+    )
+    assert response.status_code == 302, response.status_code
+    return response
+
+
+def _checkout(client, product, dob='2000-01-01'):
+    _add_to_cart(client, product)
+    return client.post(reverse('orders:checkout'), _checkout_data(dob))
+
+
 class PaymentFlowTests(TestCase):
     def setUp(self):
         self.client = Client()
@@ -212,3 +225,308 @@ class PaymentFlowTests(TestCase):
         )
         self.assertIn(first.provider_order_ref,
                       [p.provider_order_ref for p in payments])
+
+
+from decimal import Decimal
+
+from django.core.management import call_command
+from io import StringIO
+
+from payments.models import Refund
+from payments.services import (
+    apply_provider_success,
+    approve_refund,
+    complete_refund,
+    fail_refund,
+    refundable_balance,
+    reject_refund,
+    request_manual_verification,
+    request_refund,
+)
+
+
+def _paid_payment_for(testcase, product):
+    """Checkout + simulated success; returns the (order, payment) just made."""
+    _checkout(testcase.client, product)
+    order = Order.objects.order_by('-id').first()
+    payment = Payment.objects.filter(order=order).order_by('-id').first()
+    testcase.client.post(
+        reverse('payments:simulate', args=[payment.uuid]),
+        {'outcome': 'success'},
+    )
+    payment.refresh_from_db()
+    order.refresh_from_db()
+    return order, payment
+
+
+class RefundServiceTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+        self.user = User.objects.create_user(username='buyer', password='x')
+        self.client.force_login(self.user)
+
+    def test_request_full_refund(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        refund = request_refund(payment, self.user, Decimal('99'), 'Damaged bottle')
+        self.assertEqual(refund.status, 'requested')
+        self.assertEqual(refund.requested_amount, Decimal('99'))
+        payment.refresh_from_db()
+        # A request moves no money and does not change the payment.
+        self.assertEqual(payment.status, 'paid')
+        self.assertEqual(payment.refunded_amount, Decimal('0'))
+
+    def test_request_partial_refund(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        refund = request_refund(payment, self.user, Decimal('40'), 'Wrong item')
+        self.assertEqual(refund.status, 'requested')
+        self.assertEqual(refundable_balance(payment), Decimal('99'))
+
+    def test_request_over_balance_rejected(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        with self.assertRaises(ValueError):
+            request_refund(payment, self.user, Decimal('100'), 'Too much')
+        self.assertFalse(Refund.objects.exists())
+
+    def test_second_open_request_rejected(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        request_refund(payment, self.user, Decimal('40'), 'First')
+        with self.assertRaises(ValueError):
+            request_refund(payment, self.user, Decimal('10'), 'Second')
+        self.assertEqual(Refund.objects.count(), 1)
+
+    def test_request_on_unpaid_payment_rejected(self):
+        _checkout(self.client, self.cola)
+        payment = Payment.objects.get()
+        with self.assertRaises(ValueError):
+            request_refund(payment, self.user, Decimal('10'), 'Not paid yet')
+
+    def test_approve_partial_then_rest(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        first = request_refund(payment, self.user, Decimal('40'), 'Part 1')
+        self.assertTrue(approve_refund(first, actor='admin:test'))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'partially_refunded')
+        self.assertEqual(payment.refunded_amount, Decimal('40'))
+        self.assertEqual(refundable_balance(payment), Decimal('59'))
+        second = request_refund(payment, self.user, Decimal('59'), 'Part 2')
+        self.assertTrue(approve_refund(second, actor='admin:test'))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'refunded')
+        self.assertEqual(payment.refunded_amount, Decimal('99'))
+        self.assertTrue(complete_refund(second, actor='admin:test'))
+        second.refresh_from_db()
+        self.assertEqual(second.status, 'completed')
+
+    def test_approve_above_balance_rejected(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        refund = request_refund(payment, self.user, Decimal('40'), 'Part')
+        with self.assertRaises(ValueError):
+            approve_refund(refund, amount=Decimal('100'), actor='admin:test')
+
+    def test_reject_leaves_payment_unchanged(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        refund = request_refund(payment, self.user, Decimal('40'), 'Nope')
+        self.assertTrue(reject_refund(refund, actor='admin:test'))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'paid')
+        self.assertEqual(payment.refunded_amount, Decimal('0'))
+        # A new request is allowed once the old one is closed.
+        request_refund(payment, self.user, Decimal('10'), 'Again')
+        self.assertEqual(Refund.objects.count(), 2)
+
+    def test_complete_requires_approval(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        refund = request_refund(payment, self.user, Decimal('40'), 'Part')
+        self.assertFalse(complete_refund(refund, actor='admin:test'))
+
+    def test_fail_refund_releases_balance(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        refund = request_refund(payment, self.user, Decimal('40'), 'Part')
+        approve_refund(refund, actor='admin:test')
+        self.assertTrue(fail_refund(refund, actor='admin:test'))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'paid')
+        self.assertEqual(payment.refunded_amount, Decimal('0'))
+        self.assertEqual(refundable_balance(payment), Decimal('99'))
+
+
+class ProviderSuccessTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+
+    def test_wrong_amount_rejected(self):
+        _checkout(self.client, self.cola)
+        payment = Payment.objects.get()
+        with self.assertRaises(ValueError):
+            apply_provider_success(payment, 'PROV-1', Decimal('50'), 'INR')
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'pending')
+
+    def test_wrong_currency_rejected(self):
+        _checkout(self.client, self.cola)
+        payment = Payment.objects.get()
+        with self.assertRaises(ValueError):
+            apply_provider_success(payment, 'PROV-1', Decimal('99'), 'USD')
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'pending')
+
+    def test_correct_success_marks_paid_once(self):
+        _checkout(self.client, self.cola)
+        payment = Payment.objects.get()
+        self.assertTrue(
+            apply_provider_success(payment, 'PROV-1', Decimal('99'), 'INR')
+        )
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'paid')
+        self.assertEqual(payment.verified_reference, 'PROV-1')
+        self.assertEqual(payment.provider_payment_ref, 'PROV-1')
+        # A duplicate success notification changes nothing.
+        self.assertFalse(
+            apply_provider_success(payment, 'PROV-1', Decimal('99'), 'INR')
+        )
+        paid_events = PaymentEvent.objects.filter(
+            payment=payment, new_status='paid',
+        ).count()
+        self.assertEqual(paid_events, 1)
+
+
+class DuplicateUtrTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+
+    def test_same_utr_on_two_payments_is_flagged(self):
+        _checkout(self.client, self.cola)
+        first = Payment.objects.get()
+        request_manual_verification(first, 'UTR1234567890', actor='guest')
+        _add_to_cart(self.client, self.cola)
+        self.client.post(reverse('orders:checkout'), _checkout_data())
+        second = Payment.objects.exclude(pk=first.pk).get()
+        request_manual_verification(second, 'UTR1234567890', actor='guest')
+        flagged = PaymentEvent.objects.filter(
+            payment=second, new_status='processing',
+        ).first()
+        self.assertIsNotNone(flagged)
+        self.assertIn('duplicate', flagged.note.lower())
+
+
+class FailedPaymentRetryTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+
+    def test_failed_payment_can_start_a_new_attempt(self):
+        _checkout(self.client, self.cola)
+        order = Order.objects.get()
+        first = Payment.objects.get()
+        self.client.post(
+            reverse('payments:simulate', args=[first.uuid]),
+            {'outcome': 'failed'},
+        )
+        first.refresh_from_db()
+        self.assertEqual(first.status, 'failed')
+        response = self.client.get(reverse('orders:confirmation', args=[order.id]))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Payment.objects.count(), 2)
+        second = Payment.objects.exclude(pk=first.pk).get()
+        self.assertEqual(second.status, 'pending')
+        self.assertNotEqual(second.uuid, first.uuid)
+        self.assertIn(str(second.uuid), response.url)
+
+
+class RefundViewTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+        self.user = User.objects.create_user(username='buyer', password='x')
+        self.client.force_login(self.user)
+
+    def test_request_refund_page_and_submit(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        url = reverse('payments:request_refund', args=[payment.uuid])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '99')
+        response = self.client.post(url, {'amount': '40.00', 'reason': 'Damaged'})
+        self.assertRedirects(response, reverse('payments:refunds'))
+        self.assertEqual(Refund.objects.count(), 1)
+        self.assertEqual(Refund.objects.get().requested_amount, Decimal('40'))
+
+    def test_request_over_balance_shows_error(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        url = reverse('payments:request_refund', args=[payment.uuid])
+        response = self.client.post(url, {'amount': '150.00', 'reason': 'Too much'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Refund.objects.count(), 0)
+
+    def test_refund_list_shows_only_own_refunds(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        request_refund(payment, self.user, Decimal('10'), 'Mine')
+        other = User.objects.create_user(username='other', password='x')
+        self.client.force_login(other)
+        response = self.client.get(reverse('payments:refunds'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, payment.provider_order_ref)
+
+    def test_guest_can_request_refund(self):
+        # A fresh anonymous client: no logged-in user attaches to the order.
+        anon = Client()
+        _checkout(anon, self.cola)
+        payment = Payment.objects.get()
+        anon.post(
+            reverse('payments:simulate', args=[payment.uuid]),
+            {'outcome': 'success'},
+        )
+        url = reverse('payments:request_refund', args=[payment.uuid])
+        response = anon.post(url, {'amount': '25.00', 'reason': 'Guest refund'})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(str(payment.uuid), response.url)
+        self.assertEqual(Refund.objects.count(), 1)
+
+
+class ReconcileCommandTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+        self.user = User.objects.create_user(username='buyer', password='x')
+
+    def test_reconcile_lists_failed_payments_and_open_refunds(self):
+        _checkout(self.client, self.cola)
+        payment = Payment.objects.get()
+        self.client.post(
+            reverse('payments:simulate', args=[payment.uuid]),
+            {'outcome': 'failed'},
+        )
+        _, paid = _paid_payment_for(self, self.cola)
+        request_refund(paid, self.user, Decimal('20'), 'Check')
+        out = StringIO()
+        call_command('reconcile_payments', stdout=out)
+        text = out.getvalue()
+        self.assertIn('Failed payments', text)
+        self.assertIn('Refunds awaiting review', text)

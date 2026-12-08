@@ -24,8 +24,14 @@
     <p><strong>Status:</strong> {{ payment.get_status_display }}</p>
     {% if payment.status == 'paid' %}
     <p><strong>Verified reference:</strong> {{ payment.verified_reference }}</p>
-    {% elif payment.status in 'pending processing failed expired' %}
+    <p><a href="{% url 'payments:request_refund' payment.uuid %}" class="btn btn-secondary">Request a Refund</a></p>
+    {% elif payment.status == 'partially_refunded' %}
+    <p><strong>Refunded so far:</strong> ₹{{ payment.refunded_amount }}</p>
+    <p><a href="{% url 'payments:request_refund' payment.uuid %}" class="btn btn-secondary">Request a Further Refund</a></p>
+    {% elif payment.status in 'pending processing' %}
     <p><a href="{% url 'payments:pay' payment.uuid %}" class="btn btn-primary">Continue to Payment</a></p>
+    {% elif payment.status in 'failed expired' %}
+    <p><a href="{% url 'orders:confirmation' order.id %}" class="btn btn-primary">Try a New Payment</a></p>
     {% endif %}
     {% else %}
     <p><strong>Method:</strong> {{ order.payment_method|capfirst }}</p>

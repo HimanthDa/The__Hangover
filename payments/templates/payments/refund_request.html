@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+
+{% block title %}Request a Refund — Order #{{ order.id }}{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1 class="page-title">Request a Refund</h1>
+
+  <div class="checkout-layout">
+    <div>
+      <p>Order #{{ order.id }} &middot; Payment reference <strong>{{ payment.provider_order_ref }}</strong></p>
+      <p>Amount paid: <strong>₹{{ payment.amount }}</strong></p>
+      <p>Still refundable: <strong>₹{{ balance }}</strong>{% if payment.refunded_amount %} (₹{{ payment.refunded_amount }} already refunded){% endif %}</p>
+
+      {% if balance and balance > 0 %}
+      <form method="post" action="{% url 'payments:request_refund' payment.uuid %}">
+        {% csrf_token %}
+        <div class="form-group">
+          <label for="id_amount">Refund amount (₹) *</label>
+          {{ form.amount }}
+          {% if form.amount.errors %}<p style="color:#b3261e;">{{ form.amount.errors }}</p>{% endif %}
+        </div>
+        <div class="form-group">
+          <label for="id_reason">Reason for the refund *</label>
+          {{ form.reason }}
+          {% if form.reason.errors %}<p style="color:#b3261e;">{{ form.reason.errors }}</p>{% endif %}
+        </div>
+        <button type="submit" class="btn btn-primary">Submit Refund Request</button>
+        <a href="{% url 'payments:pay' payment.uuid %}" class="btn btn-secondary">Back to Payment</a>
+      </form>
+      <p style="margin-top:1rem;color:var(--color-text-muted);font-size:0.9rem;">Your request goes to the store for review. It does not move money by itself — an approved refund is returned to the payment method you used, and the status is shown here and on your refunds page.{% if demo_mode %} This is a demo: no real money moves.{% endif %}</p>
+      {% else %}
+      <p>There is nothing left to refund for this payment.</p>
+      <p><a href="{% url 'payments:pay' payment.uuid %}" class="btn btn-secondary">Back to Payment</a></p>
+      {% endif %}
+    </div>
+    <aside class="checkout-summary">
+      <h3>Refunds for this payment</h3>
+      {% if refunds %}
+      <ul>
+        {% for refund in refunds %}
+        <li>
+          <span>₹{{ refund.requested_amount }} — {{ refund.get_status_display }}</span>
+          <span>{{ refund.requested_at|date:"M d, Y" }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>No refund requests yet for this payment.</p>
+      {% endif %}
+    </aside>
+  </div>
+</div>
+{% endblock %}

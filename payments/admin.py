@@ -7,7 +7,13 @@ event with the admin's username.
 from django.contrib import admin, messages
 
 from .models import Payment, PaymentAttempt, PaymentEvent, Refund
-from .services import mark_payment_failed, mark_payment_paid
+from .services import (
+    approve_refund,
+    complete_refund,
+    mark_payment_failed,
+    mark_payment_paid,
+    reject_refund,
+)
 
 
 @admin.register(Payment)
@@ -92,3 +98,47 @@ class RefundAdmin(admin.ModelAdmin):
     list_filter = ('status', 'requested_at')
     search_fields = ('order__email', 'provider_refund_ref')
     readonly_fields = ('refund_id', 'requested_at', 'updated_at')
+    actions = ['approve_refunds', 'complete_refunds', 'reject_refunds']
+
+    @admin.action(description='Approve selected refunds (money is promised back)')
+    def approve_refunds(self, request, queryset):
+        done, skipped = 0, 0
+        for refund in queryset:
+            try:
+                if approve_refund(refund, actor=f'admin:{request.user.username}'):
+                    done += 1
+                else:
+                    skipped += 1
+            except ValueError as exc:
+                skipped += 1
+                self.message_user(request, f'{refund.refund_id}: {exc}', messages.WARNING)
+        self.message_user(
+            request, f'{done} refund(s) approved. {skipped} skipped.',
+            messages.SUCCESS if done else messages.WARNING,
+        )
+
+    @admin.action(description='Mark selected refunds as COMPLETED (money returned)')
+    def complete_refunds(self, request, queryset):
+        done, skipped = 0, 0
+        for refund in queryset:
+            if complete_refund(refund, actor=f'admin:{request.user.username}'):
+                done += 1
+            else:
+                skipped += 1
+        self.message_user(
+            request, f'{done} refund(s) completed. {skipped} skipped.',
+            messages.SUCCESS if done else messages.WARNING,
+        )
+
+    @admin.action(description='Reject selected refunds')
+    def reject_refunds(self, request, queryset):
+        done, skipped = 0, 0
+        for refund in queryset:
+            if reject_refund(refund, actor=f'admin:{request.user.username}'):
+                done += 1
+            else:
+                skipped += 1
+        self.message_user(
+            request, f'{done} refund(s) rejected. {skipped} skipped.',
+            messages.SUCCESS if done else messages.WARNING,
+        )

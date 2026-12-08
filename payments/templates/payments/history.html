@@ -7,6 +7,7 @@
   <h1 class="page-title">Payment History</h1>
   <p style="color:var(--color-text-muted); margin-bottom: 1.5rem;">
     Every payment on your account, with its verified status.
+    <a href="{% url 'payments:refunds' %}">View my refunds</a>
   </p>
 
   <form method="get" style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:end; margin-bottom: 1.5rem;">
@@ -70,8 +71,13 @@
             <a href="{% url 'orders:detail' payment.order_id %}" class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.85rem;">View Order</a>
             {% if payment.status == 'paid' %}
               <a href="{% url 'orders:receipt' payment.order_id %}" class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.85rem;">Receipt</a>
-            {% elif payment.status in 'pending failed expired' %}
+              <a href="{% url 'payments:request_refund' payment.uuid %}" class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.85rem;">Refund</a>
+            {% elif payment.status == 'partially_refunded' %}
+              <a href="{% url 'payments:request_refund' payment.uuid %}" class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.85rem;">Refund</a>
+            {% elif payment.status == 'pending' %}
               <a href="{% url 'payments:pay' payment.uuid %}" class="btn btn-primary" style="padding:0.3rem 0.6rem; font-size:0.85rem;">Retry Payment</a>
+            {% elif payment.status in 'failed expired' %}
+              <a href="{% url 'orders:confirmation' payment.order_id %}" class="btn btn-primary" style="padding:0.3rem 0.6rem; font-size:0.85rem;">Retry Payment</a>
             {% endif %}
           </td>
         </tr>
