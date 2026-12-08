@@ -16,17 +16,19 @@
       {{ order.country }}
     </p>
     <p><strong>Email:</strong> {{ order.email }}</p>
-    {% if order.payment_method == 'qr' %}
-    <p><strong>Scan to pay:</strong><br>
-      {% if qr_data_uri %}
-        <img src="{{ qr_data_uri }}" alt="QR code" style="max-width:200px;" />
-      {% else %}
-        <img src="{% static 'images/qr.jpg.jpg' %}" alt="QR code" style="max-width:200px;" />
-      {% endif %}
-    </p>
-    <p style="margin-top:0.75rem;"><strong>Order total:</strong> ₹{{ order.total }}</p>
-    <p><strong>Payment number:</strong> 6303222193</p>
-    <p style="font-size:0.95rem;color:#444;">If your payment app does not auto-fill the amount, enter ₹{{ order.total }} manually.</p>
+    <h2>Payment</h2>
+    {% if payment %}
+    <p><strong>Payment reference:</strong> {{ payment.provider_order_ref }}</p>
+    <p><strong>Method:</strong> {{ payment.get_method_display }}</p>
+    <p><strong>Status:</strong> {{ payment.get_status_display }}</p>
+    {% if payment.status == 'paid' %}
+    <p><strong>Verified reference:</strong> {{ payment.verified_reference }}</p>
+    {% elif payment.status in 'pending processing failed expired' %}
+    <p><a href="{% url 'payments:pay' payment.uuid %}" class="btn btn-primary">Continue to Payment</a></p>
+    {% endif %}
+    {% else %}
+    <p><strong>Method:</strong> {{ order.payment_method|capfirst }}</p>
+    <p><strong>Status:</strong> {{ order.get_status_display }}</p>
     {% endif %}
     <h2>Items</h2>
     <ul>

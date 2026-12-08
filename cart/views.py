@@ -2,6 +2,7 @@
 Cart views: view cart, add, update quantity, remove, and cart history.
 """
 
+from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import login_required
@@ -39,9 +40,16 @@ def cart_view(request):
 @require_POST
 def cart_add(request, product_id):
     """Add product to cart (POST)."""
-    quantity = int(request.POST.get('quantity', 1))
+    try:
+        quantity = int(request.POST.get('quantity', 1))
+    except (TypeError, ValueError):
+        quantity = 1
+    max_quantity = getattr(settings, 'PAYMENTS_MAX_QUANTITY_PER_ITEM', 10)
     if quantity < 1:
         quantity = 1
+    if quantity > max_quantity:
+        quantity = max_quantity
+        messages.warning(request, f'You can add at most {max_quantity} of one item at a time.')
     product = get_object_or_404(Product, pk=product_id)
 
     if add_to_cart(request, product_id, quantity):
@@ -58,7 +66,14 @@ def cart_add(request, product_id):
 @require_POST
 def cart_update(request, product_id):
     """Update quantity in cart (POST)."""
-    quantity = int(request.POST.get('quantity', 0))
+    try:
+        quantity = int(request.POST.get('quantity', 0))
+    except (TypeError, ValueError):
+        quantity = 0
+    max_quantity = getattr(settings, 'PAYMENTS_MAX_QUANTITY_PER_ITEM', 10)
+    if quantity > max_quantity:
+        quantity = max_quantity
+        messages.warning(request, f'You can add at most {max_quantity} of one item at a time.')
     update_cart_item(request, product_id, quantity)
     messages.info(request, 'Cart updated.')
     return redirect('cart:cart')

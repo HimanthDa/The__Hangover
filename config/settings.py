@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     'cart',
     'orders',
     'accounts',
+    'payments',
 ]
 
 MIDDLEWARE = [
@@ -191,3 +192,27 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 LOGIN_REDIRECT_URL = 'main:home'
 LOGOUT_REDIRECT_URL = 'main:home'
 LOGIN_URL = 'accounts:login'
+
+# Payments (see the payments app)
+# PAYMENTS_MODE: 'demo' (default) uses clearly labelled simulated
+# payments and shows no real personal UPI details. 'production'
+# requires an approved provider; simulated payments are refused there.
+PAYMENTS_MODE = os.environ.get('PAYMENTS_MODE', 'demo').lower()
+PAYMENTS_QR_EXPIRY_MINUTES = int(os.environ.get('PAYMENTS_QR_EXPIRY_MINUTES', '30'))
+PAYMENTS_MAX_QUANTITY_PER_ITEM = int(os.environ.get('PAYMENTS_MAX_QUANTITY_PER_ITEM', '10'))
+
+# Production security: only on Vercel (HTTPS). Local development keeps
+# plain-HTTP cookies so http://127.0.0.1:8000/ keeps working.
+if IS_VERCEL:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_BROWSER_XSS_FILTER = True
+    X_FRAME_OPTIONS = 'DENY'
+    if not os.environ.get('SECRET_KEY'):
+        import logging as _logging
+        _logging.getLogger(__name__).warning(
+            'SECRET_KEY is not set in the environment; the committed '
+            'fallback key is in use. Set SECRET_KEY in Vercel now.'
+        )

@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+
+{% block title %}Payment History{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1 class="page-title">Payment History</h1>
+  <p style="color:var(--color-text-muted); margin-bottom: 1.5rem;">
+    Every payment on your account, with its verified status.
+  </p>
+
+  <form method="get" style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:end; margin-bottom: 1.5rem;">
+    <label>Status
+      <select name="status">
+        <option value="">All</option>
+        {% for value, label in payment_statuses %}
+        <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Method
+      <select name="method">
+        <option value="">All</option>
+        <option value="upi_qr" {% if method_filter == 'upi_qr' %}selected{% endif %}>UPI QR</option>
+        <option value="demo" {% if method_filter == 'demo' %}selected{% endif %}>Demo</option>
+      </select>
+    </label>
+    <label>Order #
+      <input type="text" name="order" value="{{ order_filter }}" placeholder="e.g. 12" style="width: 6rem;">
+    </label>
+    <label>From
+      <input type="date" name="date_from" value="{{ date_from }}">
+    </label>
+    <label>To
+      <input type="date" name="date_to" value="{{ date_to }}">
+    </label>
+    <button type="submit" class="btn btn-secondary">Filter</button>
+    <a href="{% url 'payments:history' %}" class="btn btn-secondary">Clear</a>
+  </form>
+
+  {% if page.object_list %}
+  <div class="cart-table-wrap">
+    <table class="cart-table">
+      <thead>
+        <tr>
+          <th>Order #</th>
+          <th>Payment Reference</th>
+          <th>Method</th>
+          <th>Amount</th>
+          <th>Date</th>
+          <th>Status</th>
+          <th>Refund</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for payment in page.object_list %}
+        <tr>
+          <td>#{{ payment.order_id }}</td>
+          <td>{{ payment.provider_order_ref }}</td>
+          <td>{{ payment.get_method_display }}</td>
+          <td>₹{{ payment.amount }}</td>
+          <td>{{ payment.created_at|date:"M d, Y H:i" }}</td>
+          <td>
+            <span class="payment-status payment-status--{{ payment.status }}">{{ payment.get_status_display }}</span>
+            {% if payment.verified_reference %}<br><small>Ref: {{ payment.verified_reference }}</small>{% endif %}
+          </td>
+          <td>{% if payment.refunded_amount %}₹{{ payment.refunded_amount }}{% else %}—{% endif %}</td>
+          <td style="white-space: nowrap;">
+            <a href="{% url 'orders:detail' payment.order_id %}" class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.85rem;">View Order</a>
+            {% if payment.status == 'paid' %}
+              <a href="{% url 'orders:receipt' payment.order_id %}" class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.85rem;">Receipt</a>
+            {% elif payment.status in 'pending failed expired' %}
+              <a href="{% url 'payments:pay' payment.uuid %}" class="btn btn-primary" style="padding:0.3rem 0.6rem; font-size:0.85rem;">Retry Payment</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <p style="margin-top: 1rem;">
+    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&status={{ status_filter }}&method={{ method_filter }}&order={{ order_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">&laquo; Previous</a>{% endif %}
+    Page {{ page.number }} of {{ page.paginator.num_pages }}
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}&status={{ status_filter }}&method={{ method_filter }}&order={{ order_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Next &raquo;</a>{% endif %}
+  </p>
+  {% else %}
+  <div class="empty-state">
+    <p>No payments match these filters yet.</p>
+    <a href="{% url 'products:list' %}" class="btn btn-primary">Start Shopping</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

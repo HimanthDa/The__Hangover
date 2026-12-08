@@ -35,12 +35,28 @@ class CategoryBrowsingTests(TestCase):
         self.assertContains(response, 'Green Tea')
 
     def test_wines_category_direct_access(self):
+        # Unverified visitors are sent back to the age gate.
+        url = reverse('products:list_by_category', kwargs={'category_slug': 'wines'})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('verify=1', response.url)
+
+    def test_wines_category_after_age_verification(self):
+        self.client.post(reverse('main:age_verify'), {'date_of_birth': '2000-01-01'})
         url = reverse('products:list_by_category', kwargs={'category_slug': 'wines'})
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Cabernet')
 
     def test_wine_detail_direct_access(self):
+        # Unverified visitors are sent back to the age gate.
+        url = reverse('products:detail', kwargs={'slug': 'cabernet'})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('verify=1', response.url)
+
+    def test_wine_detail_after_age_verification(self):
+        self.client.post(reverse('main:age_verify'), {'date_of_birth': '2000-01-01'})
         url = reverse('products:detail', kwargs={'slug': 'cabernet'})
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)

@@ -1,6 +1,15 @@
 """
-Checkout and order confirmation.
-Demo payment: no real gateway, just create order and show confirmation.
+Checkout and order management.
+
+Payment flow (see the payments app for the money side):
+  checkout POST -> Order (status 'awaiting_payment') + Payment
+  (status 'pending') -> payments:pay page -> verified payment ->
+  Order 'confirmed' -> receipt.
+
+An order is never marked paid by a customer clicking a button.
+Receipts are only served for verified payments (or legacy orders
+confirmed before verification existed), and only to the order's
+owner, staff, or the guest session that created the order.
 """
 
 from decimal import Decimal
@@ -14,10 +23,13 @@ from cart.utils import get_cart_items, save_cart, add_to_cart
 from accounts.models import CustomerProfile, calculate_age
 from django.template.loader import render_to_string
 from django.http import HttpResponse
+from payments.services import (
+    can_access_order,
+    create_payment_for_order,
+    is_demo_mode,
+)
 
 import logging
-
-# helper for QR generation
 
 
 def _user_can_view_order(user, order):
@@ -94,39 +106,27 @@ def _checkout_context(items, subtotal, total, data, contains_wine, date_of_birth
     }
 
 
-def _generate_qr_data_uri(amount):
-    """Return a base64 data URI containing a QR code for the given amount.
+def _paid_payment_for_order(order):
+    """The verified payment for an order, or None."""
+    return order.payments.filter(status='paid').order_by('-paid_at').first()
 
-    If the qrcode library is unavailable it returns ``None`` so templates can
-    fall back to a static image file.
-    """
-    try:
-        import io, base64
-        import qrcode
-    except ImportError:
-        logging.getLogger(__name__).warning('qrcode library missing, using static QR image')
-        return None
-    payment_phone = '6303222193'
-    # Use a UPI-style QR payload so payment apps can display the order amount automatically.
-    qr_payload = (
-        f"upi://pay?pa={payment_phone}@upi"
-        f"&pn=DrinksAndWins"
-        f"&am={amount:.2f}"
-        f"&cu=INR"
-        f"&tn=Order+Payment"
-    )
-    qr_img = qrcode.make(qr_payload)
-    buf = io.BytesIO()
-    qr_img.save(buf, format='PNG')
-    qr_b64 = base64.b64encode(buf.getvalue()).decode()
-    return f"data:image/png;base64,{qr_b64}"
+
+def _receipt_context(order):
+    payment = _paid_payment_for_order(order)
+    legacy = payment is None and order.status == 'confirmed'
+    return {
+        'order': order,
+        'payment': payment,
+        'legacy_unverified': legacy,
+        'demo_mode': is_demo_mode(),
+    }
 
 
 @require_http_methods(['GET', 'POST'])
 def checkout(request):
     """
     Checkout page: show form and cart summary.
-    On POST: create order, clear cart, redirect to confirmation.
+    On POST: validate, create order + payment, redirect to the payment page.
     """
     try:
         items = get_cart_items(request)
@@ -193,9 +193,6 @@ def checkout(request):
                     items, subtotal, total, form_data, contains_wine, date_of_birth_raw
                 ))
 
-        session_key = getattr(request.session, 'session_key', None) or 'guest'
-
-
         try:
             if effective_date_of_birth:
                 if request.user.is_authenticated:
@@ -219,9 +216,8 @@ def checkout(request):
                 phone=phone,
                 subtotal=Decimal(str(subtotal)),
                 total=Decimal(str(total)),
-                status='pending',
-                payment_method='qr',
-                payment_id=f'QR-{session_key}',
+                status='awaiting_payment',
+                payment_method='upi_qr',
             )
             order.save()
 
@@ -233,6 +229,11 @@ def checkout(request):
                     quantity=item['quantity'],
                     price=Decimal(str(item['price'])),
                 )
+
+            # The order is now payable: create its payment session.
+            payment = create_payment_for_order(order, request.user)
+            order.payment_id = payment.provider_order_ref
+            order.save(update_fields=['payment_id'])
 
             try:
                 request.session['last_address'] = {
@@ -246,13 +247,17 @@ def checkout(request):
                     'country': country,
                     'phone': phone,
                 }
+                my_order_ids = request.session.get('my_order_ids', []) or []
+                if order.id not in my_order_ids:
+                    my_order_ids.append(order.id)
+                request.session['my_order_ids'] = my_order_ids
             except Exception:
                 pass
 
             # Clear cart
             save_cart(request, {})
-            messages.success(request, 'Order placed successfully!')
-            return redirect('orders:confirmation', order_id=order.id)
+            messages.success(request, 'Order placed. Complete your payment to confirm it.')
+            return redirect('payments:pay', payment_uuid=payment.uuid)
 
         except Exception as err:
             logging.getLogger(__name__).error(f"Checkout POST error: {err}")
@@ -267,50 +272,52 @@ def checkout(request):
 
 
 def order_confirmation(request, order_id):
-    """Payment page after placing an order."""
+    """Legacy confirmation URL: send visitors to the payment page.
+
+    This used to let anyone mark an order paid by clicking a button.
+    It now only redirects — payment state is decided by the payments
+    app, never here.
+    """
     order = get_object_or_404(Order, id=order_id)
-    if order.status == 'confirmed':
+    if not can_access_order(request, order):
+        messages.warning(request, 'You can only view your own orders.')
+        return redirect('main:home')
+    if order.status == 'confirmed' and _paid_payment_for_order(order) is None:
+        # Legacy order confirmed before payment verification existed.
         return redirect('orders:receipt', order_id=order.id)
-
-    qr_data_uri = _generate_qr_data_uri(order.total)
-    if request.method == 'POST':
-        order.status = 'confirmed'
-        order.save()
-        return redirect('orders:receipt', order_id=order.id)
-
-    return render(request, 'orders/confirmation.html', {
-        'order': order,
-        'qr_data_uri': qr_data_uri,
-    })
+    payment = order.payments.order_by('-created_at').first()
+    if payment is None:
+        payment = create_payment_for_order(order, request.user)
+    return redirect('payments:pay', payment_uuid=payment.uuid)
 
 
 def receipt(request, order_id):
-    """HTML receipt page (printable)."""
+    """HTML receipt page (printable). Only for verified payments."""
     order = get_object_or_404(Order, id=order_id)
-    # ensure logged in user matches order if order belongs to a user
-    if order.user_id and request.user.is_authenticated:
-        if order.user_id != request.user.id and not request.user.is_staff:
-            return redirect('main:home')
-    elif order.user_id and not request.user.is_authenticated:
+    if not can_access_order(request, order):
+        messages.warning(request, 'You can only view your own orders.')
+        if request.user.is_authenticated:
+            return redirect('orders:history')
         return redirect('accounts:login')
-
-    if order.status != 'confirmed':
+    if _paid_payment_for_order(order) is None and order.status != 'confirmed':
+        messages.info(request, 'This order has no verified payment yet.')
         return redirect('orders:confirmation', order_id=order.id)
-    qr_data_uri = _generate_qr_data_uri(order.total)
-    return render(request, 'orders/receipt.html', {'order': order, 'qr_data_uri': qr_data_uri})
+    return render(request, 'orders/receipt.html', _receipt_context(order))
 
 
 def receipt_pdf(request, order_id):
     """Render and return PDF of receipt when possible."""
     order = get_object_or_404(Order, id=order_id)
-    if order.user_id and request.user.is_authenticated:
-        if order.user_id != request.user.id and not request.user.is_staff:
-            return redirect('main:home')
-    elif order.user_id and not request.user.is_authenticated:
+    if not can_access_order(request, order):
+        messages.warning(request, 'You can only view your own orders.')
+        if request.user.is_authenticated:
+            return redirect('orders:history')
         return redirect('accounts:login')
+    if _paid_payment_for_order(order) is None and order.status != 'confirmed':
+        messages.info(request, 'This order has no verified payment yet.')
+        return redirect('orders:confirmation', order_id=order.id)
 
-    qr_data_uri = _generate_qr_data_uri(order.total)
-    html = render_to_string('orders/receipt.html', {'order': order, 'qr_data_uri': qr_data_uri})
+    html = render_to_string('orders/receipt.html', _receipt_context(order))
 
     try:
         from weasyprint import HTML
@@ -336,14 +343,17 @@ def order_history(request):
 
 
 def order_detail(request, order_id):
-    """Single order detail (user's own or admin)."""
+    """Single order detail (owner, staff, or the guest session that made it)."""
     order = get_object_or_404(Order, id=order_id)
-    if not _user_can_view_order(request.user, order):
+    if not can_access_order(request, order):
         if request.user.is_authenticated:
             messages.warning(request, 'You can only view your own orders.')
             return redirect('orders:history')
         return redirect('accounts:login')
-    return render(request, 'orders/order_detail.html', {'order': order})
+    return render(request, 'orders/order_detail.html', {
+        'order': order,
+        'payment': order.payments.order_by('-created_at').first(),
+    })
 
 
 @login_required(login_url='accounts:login')

@@ -113,14 +113,10 @@ def logout_view(request):
 
 @login_required(login_url='accounts:login')
 def card_history_view(request):
-    """Display saved payment cards and payment method history for customer."""
-    saved_cards = SavedCard.objects.filter(user=request.user)
-    card_orders = Order.objects.filter(user=request.user).order_by('-created_at')
-
-    return render(request, 'accounts/card_history.html', {
-        'saved_cards': saved_cards,
-        'card_orders': card_orders,
-    })
+    """Saved Cards were removed: the site has no tokenized card
+    payments, so this page now redirects to Payment History."""
+    messages.info(request, 'Saved Cards has been replaced by Payment History.')
+    return redirect('payments:history')
 
 
 @login_required
@@ -133,7 +129,10 @@ def dashboard_view(request):
     product_count = Product.objects.count()
     category_count = Category.objects.count()
     order_count = Order.objects.count()
-    total_revenue = Order.objects.aggregate(s=Sum('total'))['s'] or 0
+    # Revenue counts verified payments only — unpaid orders are not revenue.
+    from payments.models import Payment
+    total_revenue = Payment.objects.filter(status='paid').aggregate(s=Sum('amount'))['s'] or 0
+    pending_payments = Payment.objects.filter(status__in=('pending', 'processing')).count()
     recent_orders = Order.objects.select_related('user').order_by('-created_at')[:10]
 
     return render(request, 'accounts/dashboard.html', {
@@ -141,5 +140,6 @@ def dashboard_view(request):
         'category_count': category_count,
         'order_count': order_count,
         'total_revenue': total_revenue,
+        'pending_payments': pending_payments,
         'recent_orders': recent_orders,
     })

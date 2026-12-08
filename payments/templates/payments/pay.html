@@ -1,0 +1,133 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Payment for Order #{{ order.id }}{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1 class="page-title">Payment</h1>
+
+  <!-- Checkout progress -->
+  <ol class="checkout-steps" aria-label="Checkout progress">
+    <li class="done">Cart</li>
+    <li class="done">Delivery</li>
+    <li class="current" aria-current="step">Payment</li>
+    <li>Confirmation</li>
+  </ol>
+
+  {% if demo_mode %}
+  <p class="demo-banner" role="note">
+    <strong>Demo mode — no real money is collected.</strong>
+    This is a simulated payment for testing. Do not pay anyone, and do not
+    share banking details. A live payment provider has not been connected yet.
+  </p>
+  {% endif %}
+
+  <div class="checkout-layout" style="max-width: 900px; margin: 0 auto; display: grid; grid-template-columns: 1fr 340px; gap: 2rem;">
+    <div style="background: #fff; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
+      <p style="margin: 0 0 0.25rem; color: #555;">Order #{{ order.id }} &middot; Payment reference <strong>{{ payment.provider_order_ref }}</strong></p>
+      <p style="margin: 0 0 1rem; font-size: 1.25rem; font-weight: 700;">Total payable: ₹{{ payment.amount }}</p>
+      <p>Payment status:
+        <span class="payment-status payment-status--{{ payment.status }}">{{ payment.get_status_display }}</span>
+      </p>
+      {% if payment.expires_at and payment.status == 'pending' %}
+      <p style="color: #555;">This payment session expires at {{ payment.expires_at|date:"M d, Y H:i" }}. Start a new attempt from your order after expiry.</p>
+      {% endif %}
+
+      {% if payment.status == 'paid' %}
+        <div style="text-align: center; padding: 1rem 0;">
+          <div style="font-size: 3rem; color: #2e7d32;">✓</div>
+          <h2 style="color: #2e7d32;">Payment verified</h2>
+          <p style="color: #555;">Reference: <strong>{{ payment.verified_reference }}</strong></p>
+          <p style="color: #555;">Your order #{{ order.id }} is confirmed.</p>
+          <div style="margin-top: 1.5rem; display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
+            <a href="{% url 'orders:receipt' order.id %}" class="btn btn-primary">View &amp; Print Receipt</a>
+            <a href="{% url 'main:home' %}" class="btn btn-secondary">Continue Shopping</a>
+          </div>
+        </div>
+      {% elif payment.status == 'failed' %}
+        <p style="color: #b3261e;">This payment failed{% if payment.failure_reason %}: {{ payment.failure_reason }}{% endif %}.</p>
+        <p style="color: #555;">You have not been charged for this attempt. You can start a new payment from your order.</p>
+        <p><a href="{% url 'orders:detail' order.id %}" class="btn btn-primary">Back to Order</a></p>
+      {% elif payment.status == 'expired' %}
+        <p style="color: #555;">This payment session has expired. Start a new payment attempt from your order — your cart and order details are unchanged.</p>
+        <p><a href="{% url 'orders:detail' order.id %}" class="btn btn-primary">Back to Order</a></p>
+      {% elif payment.status == 'processing' %}
+        <p>Your payment is being verified. We check the transaction reference you submitted against our records before confirming the order.</p>
+        <p style="color: #555;">Do not pay again for this order until the status changes — a duplicate payment cannot be refunded automatically.</p>
+        <form method="post" action="{% url 'payments:check_status' payment.uuid %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-primary">Check Payment Status</button>
+        </form>
+      {% else %}
+        {% if not demo_mode %}
+        <p><strong>Live payments are not configured yet.</strong> A payment provider has not been approved or connected for this store. Please contact <a href="mailto:support@thehangover.in">support@thehangover.in</a> about your order #{{ order.id }}.</p>
+        {% else %}
+        <h3 style="margin-bottom: 0.5rem;">Pay with any UPI app</h3>
+        <p style="color: #666; font-size: 0.95rem; margin-bottom: 1.5rem;">Google Pay / PhonePe / Paytm / BHIM</p>
+        <div style="display: inline-block; padding: 1rem; background: #fff; border: 2px solid #eee; border-radius: 12px; margin-bottom: 1rem; text-align: center;">
+          {% if qr_data_uri %}
+            <img src="{{ qr_data_uri }}" alt="Demo payment QR code" style="width:220px; height:220px; display:block; margin: 0 auto;"/>
+          {% endif %}
+          <p style="font-size: 0.85rem; color: #666; margin: 0.5rem 0 0;">Demo QR — scans to a test payload, pays nobody.</p>
+        </div>
+
+        <form method="post" action="{% url 'payments:check_status' payment.uuid %}" style="margin-bottom: 1.5rem;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.85rem; font-size: 1.05rem;">Check Payment Status</button>
+        </form>
+
+        <hr style="border: none; border-top: 1px solid #eee; margin: 1.5rem 0;">
+        <h3 style="margin-bottom: 0.5rem;">Already paid? Submit your transaction reference</h3>
+        <p style="color: #666; font-size: 0.95rem;">Enter the UTR from your UPI app. We verify it manually before confirming your order — submitting a reference does not mark the order paid by itself.</p>
+        <form method="post" action="{% url 'payments:submit_reference' payment.uuid %}">
+          {% csrf_token %}
+          {{ verify_form.customer_reference }}
+          <button type="submit" class="btn btn-secondary" style="margin-top: 0.5rem;">Submit for Verification</button>
+        </form>
+
+        <hr style="border: none; border-top: 1px solid #eee; margin: 1.5rem 0;">
+        <h3 style="margin-bottom: 0.5rem;">Demo controls</h3>
+        <p style="color: #666; font-size: 0.95rem;">For testing only. These buttons are disabled outside demo mode.</p>
+        <form method="post" action="{% url 'payments:simulate' payment.uuid %}" style="display: inline-block; margin-right: 0.5rem;">
+          {% csrf_token %}
+          <input type="hidden" name="outcome" value="success">
+          <button type="submit" class="btn btn-primary">Simulate successful payment</button>
+        </form>
+        <form method="post" action="{% url 'payments:simulate' payment.uuid %}" style="display: inline-block;">
+          {% csrf_token %}
+          <input type="hidden" name="outcome" value="failed">
+          <button type="submit" class="btn btn-secondary">Simulate failed payment</button>
+        </form>
+        {% endif %}
+      {% endif %}
+
+      <p style="margin-top: 1.5rem; font-size: 0.9rem; color: #666;">
+        Questions? Write to <a href="mailto:support@thehangover.in">support@thehangover.in</a>.
+        Never share your UPI PIN, OTP or banking password with anyone.
+      </p>
+    </div>
+
+    <aside class="checkout-summary" style="background: #fff; padding: 1.5rem; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
+      <h3>Order Details (#{{ order.id }})</h3>
+      <p style="font-size: 0.9rem; color: #666; margin-bottom: 1rem;">
+        Deliver to: <strong>{{ order.first_name }} {{ order.last_name }}</strong><br>
+        {{ order.address }}, {{ order.city }}, {{ order.state }} - {{ order.postal_code }}
+      </p>
+      <ul style="list-style: none; padding: 0; margin: 0 0 1rem 0; border-top: 1px solid #eee; border-bottom: 1px solid #eee;">
+        {% for item in order.items.all %}
+        <li style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px dashed #eee;">
+          <span>{{ item.product_name }} × {{ item.quantity }}</span>
+          <strong>₹{{ item.line_total }}</strong>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="total" style="font-size: 1.2rem; font-weight: 700; display: flex; justify-content: space-between; margin: 0;">
+        <span>Total:</span>
+        <span>₹{{ order.total }}</span>
+      </p>
+      <p style="margin-top: 1rem;"><a href="{% url 'orders:detail' order.id %}">View order</a></p>
+    </aside>
+  </div>
+</div>
+{% endblock %}

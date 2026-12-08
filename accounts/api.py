@@ -41,7 +41,14 @@ def user_profile_api(request):
             
             # Only allow updating specific fields
             allowed_fields = ['email', 'first_name', 'last_name']
-            
+
+            new_email = data.get('email', '').strip() if isinstance(data.get('email'), str) else ''
+            if new_email and User.objects.filter(email__iexact=new_email).exclude(pk=user.pk).exists():
+                return JsonResponse({
+                    'status': 'error',
+                    'message': 'That email address is already in use.',
+                }, status=400)
+
             for field in allowed_fields:
                 if field in data:
                     setattr(user, field, data[field])
@@ -73,6 +80,5 @@ def session_status(request):
     return JsonResponse({
         'status': 'active',
         'user': request.user.username,
-        'session_key': request.session.session_key,
         'authenticated': request.user.is_authenticated,
     }, status=200)

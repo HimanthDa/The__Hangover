@@ -8,14 +8,22 @@ from products.models import Product
 
 
 class Order(models.Model):
-    """Customer order after checkout."""
+    """Customer order after checkout.
+
+    Payment state lives on the Payment record (payments app); this
+    status tracks fulfilment. 'awaiting_payment' replaces the old
+    'pending' value (see migration 0003).
+    """
     STATUS_CHOICES = [
-        ('pending', 'Pending'),
+        ('awaiting_payment', 'Awaiting Payment'),
         ('confirmed', 'Confirmed'),
         ('processing', 'Processing'),
+        ('packed', 'Packed'),
         ('shipped', 'Shipped'),
+        ('out_for_delivery', 'Out for Delivery'),
         ('delivered', 'Delivered'),
         ('cancelled', 'Cancelled'),
+        ('returned', 'Returned'),
     ]
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='orders'
@@ -33,9 +41,10 @@ class Order(models.Model):
     # Totals (stored for history even if product prices change)
     subtotal = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
-    # Demo payment
-    payment_method = models.CharField(max_length=50, default='demo')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='awaiting_payment')
+    # Payment method used at checkout (e.g. 'upi_qr'); the payment
+    # itself is recorded on the Payment model in the payments app.
+    payment_method = models.CharField(max_length=50, default='upi_qr')
     payment_id = models.CharField(max_length=100, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

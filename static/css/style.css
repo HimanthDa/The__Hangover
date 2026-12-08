@@ -1689,3 +1689,19 @@ body.age-gate-open {
   line-height: 1.6;
 }
 
+
+/* Payment pages (Phase 1 upgrade) */
+:root { --color-border: #e5e5e5; }
+
+.checkout-steps { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0 0 1.5rem; flex-wrap: wrap; }
+.checkout-steps li { flex: 1; min-width: 6rem; text-align: center; padding: 0.6rem 0.25rem; border-bottom: 3px solid var(--color-border); color: var(--color-text-muted); font-weight: 600; font-size: 0.9rem; }
+.checkout-steps li.done { border-bottom-color: var(--color-wine-dark); color: var(--color-wine-dark); }
+.checkout-steps li.current { border-bottom-color: var(--color-wine); color: var(--color-wine); }
+
+.demo-banner { background: #fff3cd; border: 1px solid #ffe08a; color: #664d03; padding: 0.85rem 1rem; border-radius: 8px; margin: 0 0 1.5rem; line-height: 1.5; }
+
+.payment-status { display: inline-block; padding: 0.2rem 0.55rem; border-radius: 4px; font-size: 0.85rem; font-weight: 700; }
+.payment-status--paid { background: #e6f4ea; color: #1e7e34; }
+.payment-status--pending, .payment-status--processing { background: #fff3cd; color: #664d03; }
+.payment-status--failed, .payment-status--expired, .payment-status--cancelled { background: #fdecea; color: #b3261e; }
+.payment-status--refunded, .payment-status--partially_refunded { background: #e8f0fe; color: #174ea6; }
