@@ -13,7 +13,7 @@
 <body>
     <!-- Navigation -->
     <header class="site-header">
-        <div class="promo-strip">Tempranillo Reserva is here — our 15th wine. <a href="{% url 'products:list_by_category' category_slug='wines' %}">Shop wines</a></div>
+        <div class="promo-strip">53 drinks in one place — soft drinks, cold drinks, tea, coffee &amp; wines. <a href="{% url 'products:list' %}">Shop all</a></div>
         <div class="container header-inner">
             <a href="{% url 'main:home' %}" class="logo">The Hangover<span>.</span></a>
             <button class="nav-toggle" type="button" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
@@ -85,14 +85,23 @@
             <div class="footer-grid">
                 <div class="footer-col">
                     <h3>The Hangover</h3>
-                    <p>Your premier destination for artisanal soft drinks, cold beverages, specialty tea & coffee, and fine curated wines.</p>
+                    <p>A curated beverage marketplace.</p>
                 </div>
                 <div class="footer-col">
                     <h4>Categories</h4>
                     <ul>
+                        <li><a href="{% url 'products:list' %}">All Products</a></li>
                         <li><a href="{% url 'products:list_by_category' category_slug='soft-cold-drinks' %}">Soft Drinks & Cold Drinks</a></li>
                         <li><a href="{% url 'products:list_by_category' category_slug='tea-coffee' %}">Tea & Coffee</a></li>
                         <li><a href="{% url 'products:list_by_category' category_slug='wines' %}">Wines</a></li>
+                    </ul>
+                </div>
+                <div class="footer-col">
+                    <h4>Customer Care</h4>
+                    <ul>
+                        <li><a href="{% url 'main:contact' %}">Contact Us</a></li>
+                        <li><a href="{% url 'orders:history' %}">Track Order</a></li>
+                        <li><a href="{% url 'main:home' %}#faq">FAQs</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">

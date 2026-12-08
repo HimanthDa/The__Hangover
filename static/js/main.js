@@ -37,7 +37,32 @@
       return age;
     }
 
+    // Tell the server too, so wine pages are enforced server-side as
+    // well as by this modal. Best-effort: if the request fails, the
+    // browser gate still applies and wine pages re-open the modal.
+    function postAgeVerification(dobValue) {
+      var tokenMatch = document.cookie.match(/(?:^|;)\s*csrftoken=([^;]+)/);
+      if (!tokenMatch) { return; }
+      var body = new URLSearchParams();
+      body.append('date_of_birth', dobValue);
+      fetch('/age-verify/', {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': decodeURIComponent(tokenMatch[1]),
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: body.toString(),
+        credentials: 'same-origin'
+      }).catch(function () {});
+    }
+
     try {
+      // A wine page bounced an unverified visitor back here (?verify=1):
+      // forget the browser flag so the gate opens again.
+      var params = new URLSearchParams(window.location.search);
+      if (params.get('verify') === '1') {
+        window.localStorage.removeItem(AGE_GATE_KEY);
+      }
       if (window.localStorage.getItem(AGE_GATE_KEY) !== '1') {
         showAgeGate();
       }
@@ -56,6 +81,7 @@
         ageError.hidden = true;
         if (ageFromDob(dob) >= 20) {
           try { window.localStorage.setItem(AGE_GATE_KEY, '1'); } catch (err) {}
+          postAgeVerification(dobInput.value);
           hideAgeGate();
         } else {
           ageFormView.hidden = true;

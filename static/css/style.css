@@ -1262,16 +1262,25 @@ body.age-gate-open {
   background: linear-gradient(to top, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.05) 65%);
 }
 
-.category-card-image-wrap .category-card-title {
+.category-card-image-wrap .category-card-caption {
   position: absolute;
   left: 1.25rem;
   bottom: 1rem;
   z-index: 2;
+}
+
+.category-card-image-wrap .category-card-title {
   font-family: var(--font-body);
   font-size: 1.4rem;
   font-weight: 700;
   color: #fff;
   margin: 0;
+}
+
+.category-card-count {
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .category-badge {
@@ -1619,5 +1628,64 @@ body.age-gate-open {
   font-size: 0.8rem;
   color: #8c857b;
   margin: 0;
+}
+
+/* Featured "View All Products" link */
+.featured-more {
+  text-align: center;
+  margin-top: 2rem;
+}
+
+/* FAQ section */
+.faq-section {
+  padding: 2rem 0 3rem;
+}
+
+.faq-section .section-header {
+  text-align: left;
+  margin-bottom: 1.5rem;
+}
+
+.faq-item {
+  border-top: 1px solid var(--color-border);
+  padding: 1rem 0;
+  max-width: 760px;
+}
+
+.faq-item:last-child {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.faq-item summary {
+  font-weight: 600;
+  font-size: 1.05rem;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-item summary::after {
+  content: "+";
+  font-size: 1.4rem;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.faq-item[open ] summary::after {
+  content: "−";
+}
+
+.faq-item p {
+  margin: 0.6rem 0 0;
+  color: var(--color-text-muted);
+  line-height: 1.6;
 }
 

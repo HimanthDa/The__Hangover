@@ -178,6 +178,21 @@ def checkout(request):
                 items, subtotal, total, form_data, contains_wine, date_of_birth_raw
             ))
 
+        # Server-side age enforcement for wine: the browser gate alone is
+        # not enough at the point of sale. Wine orders need a proven 20+.
+        if contains_wine:
+            if effective_date_of_birth:
+                if calculate_age(effective_date_of_birth) < 20:
+                    messages.error(request, 'You must be 20 or older to order wine.')
+                    return render(request, 'orders/checkout.html', _checkout_context(
+                        items, subtotal, total, form_data, contains_wine, date_of_birth_raw
+                    ))
+            else:
+                messages.error(request, 'Please enter your date of birth — wine orders need age verification.')
+                return render(request, 'orders/checkout.html', _checkout_context(
+                    items, subtotal, total, form_data, contains_wine, date_of_birth_raw
+                ))
+
         session_key = getattr(request.session, 'session_key', None) or 'guest'
 
 

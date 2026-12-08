@@ -2,8 +2,13 @@
 Views for main pages: Home, About, Contact, Drink History, Wine History.
 """
 
+from datetime import date
+
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
+from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
+from accounts.models import calculate_age
 from products.models import Product
 
 
@@ -13,9 +18,65 @@ def home(request):
         in_stock=True,
     ).select_related('category').order_by('-featured', 'name')[:8]
 
+    category_counts = {
+        'soft_cold': Product.objects.filter(
+            category__slug__in=['soft-drinks', 'cold-drinks'], in_stock=True
+        ).count(),
+        'tea_coffee': Product.objects.filter(
+            category__slug__in=['tea', 'coffee'], in_stock=True
+        ).count(),
+        'wines': Product.objects.filter(
+            category__slug='wines', in_stock=True
+        ).count(),
+    }
+
     return render(request, 'main/home.html', {
         'featured_products': featured_products,
+        'category_counts': category_counts,
     })
+
+
+@require_POST
+def age_verify(request):
+    """Server-side age check for the homepage gate.
+
+    POST a date of birth; if the visitor is 20 or older, mark the session
+    as age-verified so wine pages can be served. Returns JSON.
+    """
+    dob_raw = (request.POST.get('date_of_birth') or '').strip()
+    try:
+        year, month, day = (int(part) for part in dob_raw.split('-'))
+        dob = date(year, month, day)
+    except (ValueError, TypeError):
+        return JsonResponse(
+            {'ok': False, 'error': 'Enter a valid date of birth.'}, status=400
+        )
+    if dob > date.today():
+        return JsonResponse(
+            {'ok': False, 'error': 'Date of birth cannot be in the future.'},
+            status=400,
+        )
+    if calculate_age(dob) >= 20:
+        request.session['age_verified'] = True
+        request.session['date_of_birth'] = dob.isoformat()
+        return JsonResponse({'ok': True})
+    return JsonResponse(
+        {'ok': False, 'error': 'You must be 20 or older to visit The Hangover.'},
+        status=403,
+    )
+
+
+def robots_txt(request):
+    """Plain-text robots file, pointing at the live sitemap."""
+    lines = [
+        'User-agent: *',
+        'Disallow: /admin/',
+        'Disallow: /accounts/',
+        'Disallow: /cart/',
+        'Disallow: /orders/',
+        'Sitemap: https://the-hangover-ne58.vercel.app/sitemap.xml',
+    ]
+    return HttpResponse('\n'.join(lines), content_type='text/plain')
 
 
 def about(request):

@@ -3,10 +3,44 @@ Product listing and detail views.
 Supports individual and combined category pages.
 """
 
-from django.shortcuts import render, get_object_or_404
+from datetime import date
+
 from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from accounts.models import CustomerProfile, calculate_age
 from .models import Product, Category
 
+
+def _age_verified(request):
+    """True when the visitor has proven 20+ on the server side.
+
+    Accepts the age-gate session flag, a date of birth stored in the
+    session (age gate or checkout), or a logged-in profile's DOB.
+    """
+    if request.session.get('age_verified'):
+        return True
+    dob_raw = request.session.get('date_of_birth')
+    if dob_raw:
+        try:
+            year, month, day = (int(part) for part in str(dob_raw).split('-'))
+            if calculate_age(date(year, month, day)) >= 20:
+                return True
+        except (ValueError, TypeError):
+            pass
+    if request.user.is_authenticated:
+        try:
+            dob = request.user.customer_profile.date_of_birth
+        except CustomerProfile.DoesNotExist:
+            dob = None
+        if dob and calculate_age(dob) >= 20:
+            return True
+    return False
+
+
+def _wine_gate_redirect():
+    """Send an unverified visitor back home with the age gate forced open."""
+    return redirect(reverse('main:home') + '?verify=1')
 
 
 def product_list(request, category_slug=None):
@@ -38,6 +72,11 @@ def product_list(request, category_slug=None):
             category = get_object_or_404(Category, slug=category_slug)
             products = products.filter(category=category)
             category_title = category.name
+
+    # Wine pages are age-restricted on the server side, not just by the
+    # browser gate: an unverified visitor is sent back to the age gate.
+    if category is not None and category.slug == 'wines' and not _age_verified(request):
+        return _wine_gate_redirect()
 
     # Search
     q = request.GET.get('q', '').strip()
@@ -78,4 +117,6 @@ def product_list(request, category_slug=None):
 def product_detail(request, slug):
     """Product detail page with full info and add to cart."""
     product = get_object_or_404(Product, slug=slug)
+    if product.is_wine and not _age_verified(request):
+        return _wine_gate_redirect()
     return render(request, 'products/product_detail.html', {'product': product})

@@ -36,8 +36,10 @@ class CustomerProfile(models.Model):
 
     @property
     def is_adult(self):
+        # The Hangover's rule is 20+, not 18: the whole site is age-gated
+        # at 20 because it sells wine.
         age = self.age
-        return age is not None and age >= 18
+        return age is not None and age >= 20
 
 
 class SavedCard(models.Model):
