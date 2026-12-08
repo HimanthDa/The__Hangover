@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load humanize %}
 
 {% block title %}Home{% endblock %}
 
@@ -9,7 +10,8 @@
   <div class="container hero-inner">
     <span class="hero-tagline">CURATED BEVERAGE EXPERIENCE</span>
     <h1 class="hero-title">The Hangover</h1>
-    <p class="hero-subtitle">Discover our artisanal soft drinks, premium tea & coffee blends, and fine estate wines.</p>
+    <p class="hero-subtitle">Small-batch sodas, specialty teas &amp; coffees, and cellar-worthy wines.</p>
+    <a href="#featured-drinks" class="hero-cta">Shop Collection</a>
   </div>
 </section>
 
@@ -26,12 +28,12 @@
       <!-- Category 1: Soft Drinks & Cold Drinks -->
       <article class="category-card category-card--soft">
         <div class="category-card-image-wrap">
-          <img src="{% static 'images/cat_soft_cold.jpg' %}" alt="Soft Drinks & Cold Drinks" class="category-card-image">
+          <img src="{% static 'images/cat_craft_sodas.jpg' %}" alt="Soft Drinks & Cold Drinks" class="category-card-image">
           <div class="category-card-overlay"></div>
           <span class="category-badge">Refreshing & Chilled</span>
         </div>
         <div class="category-card-content">
-          <span class="category-icon">🥤</span>
+          <span class="category-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14l-1.2 16.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 4z"/><path d="M12 4V2"/><path d="M8.5 10h7"/></svg></span>
           <h3 class="category-card-title">Soft Drinks & Cold Drinks</h3>
           <p class="category-card-desc">Artisanal sodas, sparkling fruit infusions, iced botanicals, and thirst-quenching chillers.</p>
           <a href="{% url 'products:list_by_category' category_slug='soft-cold-drinks' %}" class="btn category-cta-btn">
@@ -49,7 +51,7 @@
           <span class="category-badge">Aromatic & Brewed</span>
         </div>
         <div class="category-card-content">
-          <span class="category-icon">☕</span>
+          <span class="category-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-5-5V9z"/><path d="M18 10h1.5a2.5 2.5 0 0 1 0 5H18"/><path d="M8 5.5c0-1.2 1-1.3 1-2.5M12 5.5c0-1.2 1-1.3 1-2.5"/></svg></span>
           <h3 class="category-card-title">Tea & Coffee</h3>
           <p class="category-card-desc">Single-origin coffee roasts, cold brew concentrates, fine loose-leaf teas, and herbal infusions.</p>
           <a href="{% url 'products:list_by_category' category_slug='tea-coffee' %}" class="btn category-cta-btn">
@@ -67,7 +69,7 @@
           <span class="category-badge">Curated Vintage</span>
         </div>
         <div class="category-card-content">
-          <span class="category-icon">🍷</span>
+          <span class="category-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v6a6 6 0 0 1-6 6 6 6 0 0 1-6-6V3z"/><path d="M12 15v5"/><path d="M8.5 21h7"/></svg></span>
           <h3 class="category-card-title">Wines</h3>
           <p class="category-card-desc">Curated red vintages, crisp whites, sparkling proseccos, and rosé from renowned world vineyards.</p>
           <a href="{% url 'products:list_by_category' category_slug='wines' %}" class="btn category-cta-btn category-cta-btn--wine">
@@ -81,24 +83,65 @@
   </div>
 </section>
 
+<!-- Featured Drinks -->
+{% if featured_products %}
+<section class="home-section" id="featured-drinks">
+  <div class="container">
+    <div class="section-header text-center">
+      <h2 class="section-title">Featured Drinks</h2>
+      <p class="section-subtitle">Hand-picked favourites from our shelves</p>
+    </div>
+    <div class="product-grid">
+      {% for product in featured_products %}
+      <article class="product-card">
+        <a href="{% url 'products:detail' product.slug %}">
+          {% if product.image_url %}
+            <img src="{{ product.image_url }}" alt="{{ product.name }}" class="product-card-image" loading="lazy">
+          {% else %}
+            <div class="product-card-image" style="display:flex;align-items:center;justify-content:center;color:#999;">No image</div>
+          {% endif %}
+        </a>
+        <div class="product-card-body">
+          <a href="{% url 'products:detail' product.slug %}" style="text-decoration:none;color:inherit;">
+            <h3 class="product-card-title">{{ product.name }}</h3>
+            <p class="product-card-brand">{{ product.brand }}</p>
+            <p class="product-card-desc">{{ product.description|truncatechars:80 }}</p>
+          </a>
+          <p class="product-card-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.volume %} · {{ product.volume }}{% endif %}</p>
+          <div class="product-card-actions">
+            <form action="{% url 'cart:add' product.id %}" method="post" style="display:flex;align-items:center;gap:0.5rem;">
+              {% csrf_token %}
+              <input type="number" name="quantity" value="1" min="1" class="quantity-input" aria-label="Quantity">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-primary">Add to Cart</button>
+            </form>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
 <!-- Brand Values / Highlights Banner -->
 <section class="brand-values-section">
   <div class="container">
     <div class="values-grid">
       <div class="value-item">
-        <div class="value-icon">✨</div>
-        <h4>Premium Quality</h4>
-        <p>Sourced from certified growers and master craft distillers worldwide.</p>
+        <div class="value-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.8 4.8 1.9-4.8 1.9L12 16.4l-1.9-4.8-4.8-1.9 4.8-1.9L12 3z"/><path d="M19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9L19 15z"/></svg></div>
+        <h4>Temperature-Controlled Dispatch</h4>
+        <p>Chilled &amp; insulated packaging ensures wines and cold brews arrive cellar-ready.</p>
       </div>
       <div class="value-item">
-        <div class="value-icon">🚚</div>
-        <h4>Express Delivery</h4>
-        <p>Temperature-controlled shipping preserving perfect taste and flavor.</p>
+        <div class="value-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h12v10H2z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="6.5" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/></svg></div>
+        <h4>Sommelier &amp; Roaster Curated</h4>
+        <p>Small-batch harvests and estate-bottled vintages vetted for authenticity.</p>
       </div>
       <div class="value-item">
-        <div class="value-icon">🛡️</div>
-        <h4>Guaranteed Trust</h4>
-        <p>Authentic quality assurance and safe, secure ordering process.</p>
+        <div class="value-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5l8-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+        <h4>Age-Verified &amp; Safe Checkout</h4>
+        <p>100% authentic seals with encrypted payment protection.</p>
       </div>
     </div>
   </div>

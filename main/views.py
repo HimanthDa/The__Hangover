@@ -8,26 +8,13 @@ from products.models import Product
 
 
 def home(request):
-    """Home page with banner and grouped drink sections."""
-    tea_coffee_products = Product.objects.filter(
+    """Home page with banner, featured drinks and category cards."""
+    featured_products = Product.objects.filter(
         in_stock=True,
-        category__slug__in=['tea', 'coffee', 'teas', 'coffees'],
-    ).select_related('category').order_by('-featured', 'name')
-
-    soft_cold_products = Product.objects.filter(
-        in_stock=True,
-        category__slug__in=['soft-drinks', 'cold-drinks'],
-    ).select_related('category').order_by('-featured', 'name')
-
-    wine_products = Product.objects.filter(
-        in_stock=True,
-        category__slug='wines',
-    ).select_related('category').order_by('-featured', 'name')
+    ).select_related('category').order_by('-featured', 'name')[:8]
 
     return render(request, 'main/home.html', {
-        'tea_coffee_products': tea_coffee_products,
-        'soft_cold_products': soft_cold_products,
-        'wine_products': wine_products,
+        'featured_products': featured_products,
     })
 
 

@@ -26,9 +26,13 @@ def cart_view(request):
     """Shopping cart page."""
     items = get_cart_items(request)
     subtotal = sum(item['line_total'] for item in items)
+    recommended_products = Product.objects.filter(
+        in_stock=True,
+    ).select_related('category').order_by('-featured', 'name')[:4]
     return render(request, 'cart/cart.html', {
         'cart_items': items,
         'subtotal': subtotal,
+        'recommended_products': recommended_products,
     })
 
 

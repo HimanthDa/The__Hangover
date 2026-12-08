@@ -6,6 +6,101 @@
 (function () {
   'use strict';
 
+  // Age gate: visitors must be 20 or older (site sells wine)
+  var AGE_GATE_KEY = 'hangover_age_verified';
+  var ageGateModal = document.getElementById('age-gate-modal');
+  if (ageGateModal) {
+    var ageFormView = document.getElementById('age-gate-form-view');
+    var ageDeniedView = document.getElementById('age-gate-denied-view');
+    var ageForm = document.getElementById('age-gate-form');
+    var dobInput = document.getElementById('age-gate-dob');
+    var ageError = document.getElementById('age-gate-error');
+    var ageRetryBtn = document.getElementById('age-gate-retry');
+
+    function showAgeGate() {
+      ageGateModal.hidden = false;
+      document.body.classList.add('age-gate-open');
+    }
+
+    function hideAgeGate() {
+      ageGateModal.hidden = true;
+      document.body.classList.remove('age-gate-open');
+    }
+
+    function ageFromDob(dob) {
+      var today = new Date();
+      var age = today.getFullYear() - dob.getFullYear();
+      var monthDiff = today.getMonth() - dob.getMonth();
+      if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) {
+        age--;
+      }
+      return age;
+    }
+
+    try {
+      if (window.localStorage.getItem(AGE_GATE_KEY) !== '1') {
+        showAgeGate();
+      }
+    } catch (e) {
+      showAgeGate();
+    }
+
+    if (ageForm) {
+      ageForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var dob = dobInput.value ? new Date(dobInput.value + 'T00:00:00') : null;
+        if (!dob || isNaN(dob.getTime()) || dob > new Date()) {
+          ageError.hidden = false;
+          return;
+        }
+        ageError.hidden = true;
+        if (ageFromDob(dob) >= 20) {
+          try { window.localStorage.setItem(AGE_GATE_KEY, '1'); } catch (err) {}
+          hideAgeGate();
+        } else {
+          ageFormView.hidden = true;
+          ageDeniedView.hidden = false;
+        }
+      });
+    }
+
+    if (ageRetryBtn) {
+      ageRetryBtn.addEventListener('click', function () {
+        ageDeniedView.hidden = true;
+        ageFormView.hidden = false;
+        dobInput.value = '';
+        dobInput.focus();
+      });
+    }
+  }
+
+  // Mobile menu toggle
+  var navToggle = document.querySelector('.nav-toggle');
+  var siteHeader = document.querySelector('.site-header');
+  if (navToggle && siteHeader) {
+    navToggle.addEventListener('click', function () {
+      var open = siteHeader.classList.toggle('nav-open');
+      navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+
+  // Account dropdown menu
+  var accountMenu = document.querySelector('.account-menu');
+  var accountToggle = document.querySelector('.account-toggle');
+  if (accountMenu && accountToggle) {
+    accountToggle.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = accountMenu.classList.toggle('open');
+      accountToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    document.addEventListener('click', function (e) {
+      if (!accountMenu.contains(e.target)) {
+        accountMenu.classList.remove('open');
+        accountToggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
   // Ensure quantity inputs are positive integers
   document.querySelectorAll('.quantity-input').forEach(function (input) {
     input.addEventListener('change', function () {

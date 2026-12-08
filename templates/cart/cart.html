@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load humanize %}
 
 {% block title %}Shopping Cart{% endblock %}
 
@@ -32,7 +33,7 @@
               <span>{{ item.product.name }} ({{ item.product.brand }})</span>
             </a>
           </td>
-          <td>₹{{ item.price }}{% if item.product.volume %} · {{ item.product.volume }}{% endif %}</td>
+          <td>₹{{ item.price|floatformat:0|intcomma }}{% if item.product.volume %} · {{ item.product.volume }}{% endif %}</td>
           <td>
             <form action="{% url 'cart:update' item.product.id %}" method="post" style="display:inline-flex;align-items:center;gap:0.25rem;">
               {% csrf_token %}
@@ -40,7 +41,7 @@
               <button type="submit" class="btn btn-secondary" style="padding:0.35rem 0.6rem;">Update</button>
             </form>
           </td>
-          <td>₹{{ item.line_total }}{% if item.product.volume %} · {{ item.product.volume }}{% endif %}</td>
+          <td>₹{{ item.line_total|floatformat:0|intcomma }}{% if item.product.volume %} · {{ item.product.volume }}{% endif %}</td>
           <td>
             <form action="{% url 'cart:remove' item.product.id %}" method="post" style="display:inline;">
               {% csrf_token %}
@@ -52,7 +53,7 @@
       </tbody>
       <tr class="cart-total-row">
         <td colspan="3">Subtotal</td>
-        <td>₹{{ subtotal }}</td>
+        <td>₹{{ subtotal|floatformat:0|intcomma }}</td>
         <td></td>
       </tr>
     </table>
@@ -66,6 +67,42 @@
     <p>Your cart is empty.</p>
     <a href="{% url 'products:list' %}" class="btn btn-primary">Browse Drinks</a>
   </div>
+  {% if recommended_products %}
+  <section class="home-section">
+    <div class="section-header text-center">
+      <h2 class="section-title">You may also like</h2>
+      <p class="section-subtitle">Popular picks to get you started</p>
+    </div>
+    <div class="product-grid">
+      {% for product in recommended_products %}
+      <article class="product-card">
+        <a href="{% url 'products:detail' product.slug %}">
+          {% if product.image_url %}
+            <img src="{{ product.image_url }}" alt="{{ product.name }}" class="product-card-image" loading="lazy">
+          {% else %}
+            <div class="product-card-image" style="display:flex;align-items:center;justify-content:center;color:#999;">No image</div>
+          {% endif %}
+        </a>
+        <div class="product-card-body">
+          <a href="{% url 'products:detail' product.slug %}" style="text-decoration:none;color:inherit;">
+            <h3 class="product-card-title">{{ product.name }}</h3>
+            <p class="product-card-brand">{{ product.brand }}</p>
+          </a>
+          <p class="product-card-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.volume %} · {{ product.volume }}{% endif %}</p>
+          <div class="product-card-actions">
+            <form action="{% url 'cart:add' product.id %}" method="post" style="display:flex;align-items:center;gap:0.5rem;">
+              {% csrf_token %}
+              <input type="number" name="quantity" value="1" min="1" class="quantity-input" aria-label="Quantity">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit" class="btn btn-primary">Add to Cart</button>
+            </form>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

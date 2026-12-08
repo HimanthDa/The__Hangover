@@ -102,6 +102,11 @@ class Product(models.Model):
             'malbec-reserva': 'products/Malbec.jpg',
             'champagne-brut': 'products/Champagne Brut.jpg',
             'ruby-port': 'products/Port Wine.webp',
+            'merlot-reserve': 'products/Merlot.jpg',
+            'shiraz-barossa': 'products/Shiraz.jpg',
+            'pinot-grigio': 'products/Pinot Grigio.jpg',
+            'moscato-dasti': 'products/Moscato.jpg',
+            'tempranillo-reserva': 'products/Tempranillo.jpg',
             'green-tea-matcha': 'products/Green Tea.jpg',
             'black-tea-assam': 'products/Black Tea Assam.jpg',
             'black-tea-darjeeling': 'products/Black Tea Darjeeling.jpg',
@@ -116,6 +121,10 @@ class Product(models.Model):
             'espresso-blend': 'products/Espresso.jpg',
             'cold-brew-premium': 'products/Cold Brew Coffee Premium.jpg',
             'turkish-coffee': 'products/Turkish Coffee.jpg',
+            'iced-matcha-latte': 'products/Iced Matcha Latte.jpg',
+            'strawberry-soda': 'products/Strawberry Soda.jpg',
+            'masala-chai': 'products/Masala Chai.jpg',
+            'french-press-coffee': 'products/French Press Coffee.jpg',
         }
         rel_path = static_map.get(self.slug)
         if rel_path:

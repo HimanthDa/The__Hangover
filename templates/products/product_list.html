@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load humanize %}
 
 {% block title %}{% if category_title %}{{ category_title }}{% elif category %}{{ category.name }}{% else %}All Drinks{% endif %}{% endblock %}
 
@@ -54,7 +55,7 @@
           <p class="product-card-brand">{{ product.brand }}</p>
           <p class="product-card-desc">{{ product.description }}</p>
         </a>
-        <p class="product-card-price">₹{{ product.price }}{% if product.volume %} · {{ product.volume }}{% endif %}</p>
+        <p class="product-card-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.volume %} · {{ product.volume }}{% endif %}</p>
         <div class="product-card-actions">
           <form action="{% url 'cart:add' product.id %}" method="post" style="display:flex;align-items:center;gap:0.5rem;">
             {% csrf_token %}

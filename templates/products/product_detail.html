@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
+{% load humanize %}
 
 {% block title %}{{ product.name }}{% endblock %}
 
@@ -20,7 +21,7 @@
         {% if product.country_of_origin %} · {{ product.country_of_origin }}{% endif %}
         {% if product.alcohol_percentage %} · {{ product.alcohol_percentage }}% ABV{% endif %}
       </p>
-      <p class="product-detail-price">₹{{ product.price }}{% if product.volume %} · {{ product.volume }}{% endif %}</p>
+      <p class="product-detail-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.volume %} · {{ product.volume }}{% endif %}</p>
       <p>{{ product.description }}</p>
 
       <div class="product-detail-add">

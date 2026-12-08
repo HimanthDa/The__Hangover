@@ -449,16 +449,23 @@ body {
 .category-chips a {
   display: inline-block;
   padding: 0.5rem 1rem;
-  background: rgba(255,255,255,0.2);
-  color: var(--color-white);
+  background: var(--color-white);
+  color: var(--color-wine-dark);
   text-decoration: none;
+  border: 1px solid var(--color-cream-dark);
   border-radius: 2rem;
   font-size: 0.95rem;
 }
 
 .category-chips a:hover {
-  background: var(--color-amber);
+  background: var(--color-cream-dark);
   color: var(--color-wine-dark);
+}
+
+.category-chips a.active {
+  background: var(--color-wine);
+  border-color: var(--color-wine);
+  color: #fff;
 }
 
 /* Section titles */
@@ -574,6 +581,30 @@ body {
   flex-wrap: wrap;
   gap: 0.75rem;
   justify-content: center;
+}
+
+.age-gate-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+  text-align: left;
+}
+
+.age-gate-input {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-cream-dark);
+  border-radius: var(--radius);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  margin-bottom: 1rem;
+  box-sizing: border-box;
+}
+
+.age-gate-error {
+  color: var(--color-error);
+  font-size: 0.9rem;
+  margin: -0.5rem 0 1rem;
 }
 
 body.age-gate-open {
@@ -872,11 +903,34 @@ body.age-gate-open {
   margin-top: 1rem;
 }
 
+/* Mobile menu toggle button (hidden on desktop) */
+.nav-toggle {
+  display: none;
+  background: none;
+  border: 1px solid var(--color-cream-dark);
+  border-radius: var(--radius);
+  padding: 0.4rem 0.7rem;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--color-wine-dark);
+  cursor: pointer;
+}
+
 /* Responsive nav */
 @media (max-width: 992px) {
+  .nav-toggle {
+    display: inline-block;
+  }
   .nav-main {
+    display: none;
     order: 3;
     width: 100%;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.5rem 0 0.75rem;
+  }
+  .site-header.nav-open .nav-main {
+    display: flex;
   }
   .header-actions .search-form {
     flex: 1;
@@ -908,13 +962,48 @@ body.age-gate-open {
    Homepage Redesign & Category Cards
    ========================================================================== */
 .hero--redesigned {
-  background: linear-gradient(135deg, rgba(20, 10, 15, 0.92), rgba(45, 15, 25, 0.88)), url('../images/Background theam.webp') center/cover no-repeat;
+  position: relative;
+  background: url('../images/hero-craft-bar.jpg') center/cover no-repeat;
   color: #fff;
   padding: 4rem 1.5rem 3.5rem;
   text-align: center;
   border-radius: var(--radius);
   margin-bottom: 3rem;
   box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+}
+
+.hero--redesigned::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(18, 12, 10, 0.45),
+    rgba(18, 12, 10, 0.72)
+  );
+  z-index: 1;
+  border-radius: var(--radius);
+}
+
+.hero--redesigned .hero-inner {
+  position: relative;
+  z-index: 2;
+}
+
+.hero-cta {
+  display: inline-block;
+  margin-top: 1.25rem;
+  padding: 0.75rem 1.5rem;
+  background-color: var(--color-wine);
+  color: #fff;
+  border-radius: 6px;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.hero-cta:hover {
+  background-color: var(--color-wine-dark);
+  color: #fff;
 }
 
 .hero-tagline {
@@ -1007,6 +1096,7 @@ body.age-gate-open {
   width: 100%;
   height: 240px;
   overflow: hidden;
+  background: var(--color-wine-dark);
 }
 
 .category-card-image {
@@ -1055,8 +1145,13 @@ body.age-gate-open {
 }
 
 .category-icon {
-  font-size: 2rem;
   margin-bottom: 0.5rem;
+  color: var(--color-wine);
+}
+
+.category-icon svg {
+  width: 32px;
+  height: 32px;
 }
 
 .category-card-title {
@@ -1133,8 +1228,76 @@ body.age-gate-open {
 }
 
 .value-item .value-icon {
-  font-size: 2.25rem;
   margin-bottom: 0.75rem;
+  color: var(--color-wine);
+}
+
+.value-item .value-icon svg {
+  width: 36px;
+  height: 36px;
+}
+
+.product-card-actions .btn {
+  flex: 1;
+}
+
+.product-card-actions .quantity-input,
+.product-card-actions .btn {
+  min-height: 44px;
+}
+
+/* Account dropdown in the header */
+.account-menu {
+  position: relative;
+}
+
+.account-toggle {
+  background: none;
+  border: none;
+  color: var(--color-wine);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.account-toggle:hover {
+  color: var(--color-wine-dark);
+}
+
+.account-dropdown {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  background: #fff;
+  border: 1px solid var(--color-cream-dark);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  min-width: 190px;
+  z-index: 100;
+  padding: 0.25rem 0;
+}
+
+.account-menu.open .account-dropdown {
+  display: block;
+}
+
+.account-dropdown a,
+.account-dropdown .inline-form button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.6rem 1rem;
+  box-sizing: border-box;
+}
+
+.footer-age {
+  text-align: center;
+  font-size: 0.85rem;
+  opacity: 0.75;
+  margin-top: 0.5rem;
 }
 
 .value-item h4 {

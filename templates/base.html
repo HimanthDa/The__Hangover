@@ -15,6 +15,7 @@
     <header class="site-header">
         <div class="container header-inner">
             <a href="{% url 'main:home' %}" class="logo">The Hangover</a>
+            <button class="nav-toggle" type="button" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
             <nav class="nav-main">
                 <a href="{% url 'main:home' %}">Home</a>
                 <a href="{% url 'products:list_by_category' category_slug='soft-cold-drinks' %}">Soft & Cold Drinks</a>
@@ -33,17 +34,22 @@
                     Cart ({{ cart_count|default:0 }})
                 </a>
                 {% if user.is_authenticated %}
-                    {% if user.is_staff %}
-                        <a href="{% url 'accounts:dashboard' %}">Dashboard</a>
-                        <a href="{% url 'admin:index' %}">Admin</a>
-                    {% endif %}
-                    <a href="{% url 'orders:history' %}">My Orders</a>
-                    <a href="{% url 'cart:history' %}">Cart History</a>
-                    <a href="{% url 'accounts:card_history' %}">Card History</a>
-                    <form action="{% url 'accounts:logout' %}" method="post" class="inline-form">
-                        {% csrf_token %}
-                        <button type="submit">Logout</button>
-                    </form>
+                    <div class="account-menu">
+                        <button type="button" class="account-toggle" aria-haspopup="true" aria-expanded="false">Account ▾</button>
+                        <div class="account-dropdown">
+                            {% if user.is_staff %}
+                                <a href="{% url 'accounts:dashboard' %}">Dashboard</a>
+                                <a href="{% url 'admin:index' %}">Admin</a>
+                            {% endif %}
+                            <a href="{% url 'orders:history' %}">My Orders</a>
+                            <a href="{% url 'cart:history' %}">Cart History</a>
+                            <a href="{% url 'accounts:card_history' %}">Saved Cards</a>
+                            <form action="{% url 'accounts:logout' %}" method="post" class="inline-form">
+                                {% csrf_token %}
+                                <button type="submit">Logout</button>
+                            </form>
+                        </div>
+                    </div>
                 {% else %}
                     <a href="{% url 'accounts:login' %}">Login</a>
                     <a href="{% url 'accounts:signup' %}">Sign Up</a>
@@ -93,13 +99,40 @@
                 </div>
                 <div class="footer-col">
                     <h4>Contact</h4>
-                    <p><a href="mailto:himanthd06@gmail.com">himanthd06@gmail.com</a></p>
+                    <p><a href="mailto:support@thehangover.in">support@thehangover.in</a></p>
                     <p><a href="{% url 'main:contact' %}">Contact Page</a></p>
                 </div>
             </div>
             <p class="footer-copy">&copy; {% now "Y" %} The Hangover. All rights reserved.</p>
+            <p class="footer-age">You must be of legal drinking age to purchase wine. Please drink responsibly.</p>
         </div>
     </footer>
+
+    <!-- Age gate: visitors must be 20 or older (site sells wine) -->
+    <div class="age-gate-modal" id="age-gate-modal" hidden role="dialog" aria-modal="true" aria-labelledby="age-gate-title">
+        <div class="age-gate-backdrop"></div>
+        <div class="age-gate-dialog">
+            <div id="age-gate-form-view">
+                <h2 class="age-gate-title" id="age-gate-title">Are you 20 or older?</h2>
+                <p class="age-gate-text">The Hangover sells wine, so we need to check your age before you browse. Please enter your date of birth.</p>
+                <form id="age-gate-form" novalidate>
+                    <label for="age-gate-dob" class="age-gate-label">Date of birth</label>
+                    <input type="date" id="age-gate-dob" class="age-gate-input" required>
+                    <p class="age-gate-error" id="age-gate-error" hidden>Please enter a valid date of birth.</p>
+                    <div class="age-gate-actions">
+                        <button type="submit" class="btn btn-primary">Enter Site</button>
+                    </div>
+                </form>
+            </div>
+            <div id="age-gate-denied-view" hidden>
+                <h2 class="age-gate-title">Sorry, this site is 20+</h2>
+                <p class="age-gate-text">You must be 20 or older to visit The Hangover, because we sell wine. Please come back when you're old enough.</p>
+                <div class="age-gate-actions">
+                    <button type="button" class="btn btn-secondary" id="age-gate-retry">Entered the wrong date? Try again</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <script src="{% static 'js/main.js' %}"></script>
     {% block extra_js %}{% endblock %}
