@@ -69,7 +69,7 @@
   </div>
   {% if recommended_products %}
   <section class="home-section">
-    <div class="section-header text-center">
+    <div class="section-header">
       <h2 class="section-title">You may also like</h2>
       <p class="section-subtitle">Popular picks to get you started</p>
     </div>
@@ -90,9 +90,9 @@
           </a>
           <p class="product-card-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.volume %} · {{ product.volume }}{% endif %}</p>
           <div class="product-card-actions">
-            <form action="{% url 'cart:add' product.id %}" method="post" style="display:flex;align-items:center;gap:0.5rem;">
+            <form action="{% url 'cart:add' product.id %}" method="post" class="product-card-form">
               {% csrf_token %}
-              <input type="number" name="quantity" value="1" min="1" class="quantity-input" aria-label="Quantity">
+              <input type="hidden" name="quantity" value="1">
               <input type="hidden" name="next" value="{{ request.get_full_path }}">
               <button type="submit" class="btn btn-primary">Add to Cart</button>
             </form>

@@ -8,20 +8,12 @@
 <div class="container" style="padding-top: 2rem; padding-bottom: 4rem;">
   <div class="category-header">
     <h1 class="page-title">{% if category_title %}{{ category_title }}{% elif category %}{{ category.name }}{% else %}All Drinks{% endif %}</h1>
-    <p class="page-subtitle">
-      {% if category_title %}
-        Browse our premium selection of {{ category_title }}.
-      {% elif category %}
-        {{ category.description|default:"Explore our curated selection." }}
-      {% else %}
-        Cold drinks, soft drinks, tea, coffee, and fine wines.
-      {% endif %}
-    </p>
+    <p class="list-count">{{ products|length }} results</p>
   </div>
 
   <!-- Filters -->
   <form method="get" class="filters-bar" action="{{ request.path }}">
-    <label for="q">Search:</label>
+    <label for="q">Search</label>
     <input type="search" name="q" id="q" value="{{ search_query }}" placeholder="Name or brand">
     <label for="min_price">Min ₹</label>
     <input type="number" name="min_price" id="min_price" value="{{ min_price }}" min="0" step="0.01" placeholder="0">
@@ -57,9 +49,9 @@
         </a>
         <p class="product-card-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.volume %} · {{ product.volume }}{% endif %}</p>
         <div class="product-card-actions">
-          <form action="{% url 'cart:add' product.id %}" method="post" style="display:flex;align-items:center;gap:0.5rem;">
+          <form action="{% url 'cart:add' product.id %}" method="post" class="product-card-form">
             {% csrf_token %}
-            <input type="number" name="quantity" value="1" min="1" class="quantity-input" aria-label="Quantity">
+            <input type="hidden" name="quantity" value="1">
             <input type="hidden" name="next" value="{{ request.get_full_path }}">
             <button type="submit" class="btn btn-primary">Add to Cart</button>
           </form>

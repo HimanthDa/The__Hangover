@@ -8,17 +8,29 @@
 <!-- Hero Section -->
 <section class="hero hero--redesigned">
   <div class="container hero-inner">
-    <span class="hero-tagline">CURATED BEVERAGE EXPERIENCE</span>
-    <h1 class="hero-title">The Hangover</h1>
+    <h1 class="hero-title">Good drinks, made easy</h1>
+    <hr class="hero-rule">
     <p class="hero-subtitle">Small-batch sodas, specialty teas &amp; coffees, and cellar-worthy wines.</p>
-    <a href="#featured-drinks" class="hero-cta">Shop Collection</a>
+    <a href="#featured-drinks" class="hero-cta">Shop Now</a>
   </div>
 </section>
+
+<!-- Quick links -->
+<div class="container">
+  <div class="quick-pills">
+    <a href="{% url 'products:list_by_category' category_slug='wines' %}">Wines</a>
+    <a href="{% url 'products:list_by_category' category_slug='soft-cold-drinks' %}">Cold Drinks</a>
+    <a href="{% url 'products:list_by_category' category_slug='soft-cold-drinks' %}">Soft Drinks</a>
+    <a href="{% url 'products:list_by_category' category_slug='tea-coffee' %}">Tea</a>
+    <a href="{% url 'products:list_by_category' category_slug='tea-coffee' %}">Coffee</a>
+    <a href="{% url 'products:list' %}">Shop All</a>
+  </div>
+</div>
 
 <!-- Homepage 3 Category Cards Section -->
 <section class="category-cards-section">
   <div class="container">
-    <div class="section-header text-center">
+    <div class="section-header">
       <h2 class="section-title">Explore Our Collection</h2>
       <p class="section-subtitle">Select a category to browse our curated beverage selection</p>
     </div>
@@ -27,56 +39,35 @@
 
       <!-- Category 1: Soft Drinks & Cold Drinks -->
       <article class="category-card category-card--soft">
-        <div class="category-card-image-wrap">
-          <img src="{% static 'images/cat_craft_sodas.jpg' %}" alt="Soft Drinks & Cold Drinks" class="category-card-image">
-          <div class="category-card-overlay"></div>
-          <span class="category-badge">Refreshing & Chilled</span>
-        </div>
-        <div class="category-card-content">
-          <span class="category-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14l-1.2 16.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 4z"/><path d="M12 4V2"/><path d="M8.5 10h7"/></svg></span>
-          <h3 class="category-card-title">Soft Drinks & Cold Drinks</h3>
-          <p class="category-card-desc">Artisanal sodas, sparkling fruit infusions, iced botanicals, and thirst-quenching chillers.</p>
-          <a href="{% url 'products:list_by_category' category_slug='soft-cold-drinks' %}" class="btn category-cta-btn">
-            Explore Soft Drinks
-            <svg class="cta-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-          </a>
-        </div>
+        <a href="{% url 'products:list_by_category' category_slug='soft-cold-drinks' %}" class="category-card-link">
+          <div class="category-card-image-wrap">
+            <img src="{% static 'images/cat_craft_sodas.jpg' %}" alt="Soft Drinks & Cold Drinks" class="category-card-image">
+            <div class="category-card-overlay"></div>
+            <h3 class="category-card-title">Soft Drinks &amp; Cold Drinks</h3>
+          </div>
+        </a>
       </article>
 
       <!-- Category 2: Tea & Coffee -->
       <article class="category-card category-card--tea">
-        <div class="category-card-image-wrap">
-          <img src="{% static 'images/cat_tea_coffee.jpg' %}" alt="Tea & Coffee" class="category-card-image">
-          <div class="category-card-overlay"></div>
-          <span class="category-badge">Aromatic & Brewed</span>
-        </div>
-        <div class="category-card-content">
-          <span class="category-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-5-5V9z"/><path d="M18 10h1.5a2.5 2.5 0 0 1 0 5H18"/><path d="M8 5.5c0-1.2 1-1.3 1-2.5M12 5.5c0-1.2 1-1.3 1-2.5"/></svg></span>
-          <h3 class="category-card-title">Tea & Coffee</h3>
-          <p class="category-card-desc">Single-origin coffee roasts, cold brew concentrates, fine loose-leaf teas, and herbal infusions.</p>
-          <a href="{% url 'products:list_by_category' category_slug='tea-coffee' %}" class="btn category-cta-btn">
-            Explore Tea & Coffee
-            <svg class="cta-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-          </a>
-        </div>
+        <a href="{% url 'products:list_by_category' category_slug='tea-coffee' %}" class="category-card-link">
+          <div class="category-card-image-wrap">
+            <img src="{% static 'images/cat_tea_coffee.jpg' %}" alt="Tea & Coffee" class="category-card-image">
+            <div class="category-card-overlay"></div>
+            <h3 class="category-card-title">Tea &amp; Coffee</h3>
+          </div>
+        </a>
       </article>
 
       <!-- Category 3: Wines -->
       <article class="category-card category-card--wine">
-        <div class="category-card-image-wrap">
-          <img src="{% static 'images/cat_wine.jpg' %}" alt="Wines" class="category-card-image">
-          <div class="category-card-overlay"></div>
-          <span class="category-badge">Curated Vintage</span>
-        </div>
-        <div class="category-card-content">
-          <span class="category-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v6a6 6 0 0 1-6 6 6 6 0 0 1-6-6V3z"/><path d="M12 15v5"/><path d="M8.5 21h7"/></svg></span>
-          <h3 class="category-card-title">Wines</h3>
-          <p class="category-card-desc">Curated red vintages, crisp whites, sparkling proseccos, and rosé from renowned world vineyards.</p>
-          <a href="{% url 'products:list_by_category' category_slug='wines' %}" class="btn category-cta-btn category-cta-btn--wine">
-            Explore Wines
-            <svg class="cta-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-          </a>
-        </div>
+        <a href="{% url 'products:list_by_category' category_slug='wines' %}" class="category-card-link">
+          <div class="category-card-image-wrap">
+            <img src="{% static 'images/cat_wine.jpg' %}" alt="Wines" class="category-card-image">
+            <div class="category-card-overlay"></div>
+            <h3 class="category-card-title">Wines</h3>
+          </div>
+        </a>
       </article>
 
     </div>
@@ -87,7 +78,7 @@
 {% if featured_products %}
 <section class="home-section" id="featured-drinks">
   <div class="container">
-    <div class="section-header text-center">
+    <div class="section-header">
       <h2 class="section-title">Featured Drinks</h2>
       <p class="section-subtitle">Hand-picked favourites from our shelves</p>
     </div>
@@ -109,9 +100,9 @@
           </a>
           <p class="product-card-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.volume %} · {{ product.volume }}{% endif %}</p>
           <div class="product-card-actions">
-            <form action="{% url 'cart:add' product.id %}" method="post" style="display:flex;align-items:center;gap:0.5rem;">
+            <form action="{% url 'cart:add' product.id %}" method="post" class="product-card-form">
               {% csrf_token %}
-              <input type="number" name="quantity" value="1" min="1" class="quantity-input" aria-label="Quantity">
+              <input type="hidden" name="quantity" value="1">
               <input type="hidden" name="next" value="{{ request.get_full_path }}">
               <button type="submit" class="btn btn-primary">Add to Cart</button>
             </form>

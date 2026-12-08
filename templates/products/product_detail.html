@@ -22,6 +22,11 @@
         {% if product.alcohol_percentage %} · {{ product.alcohol_percentage }}% ABV{% endif %}
       </p>
       <p class="product-detail-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.volume %} · {{ product.volume }}{% endif %}</p>
+      {% if product.in_stock %}
+        <p class="product-detail-stock">In stock</p>
+      {% else %}
+        <p class="product-detail-stock" style="color: var(--color-error);">Currently out of stock</p>
+      {% endif %}
       <p>{{ product.description }}</p>
 
       <div class="product-detail-add">
