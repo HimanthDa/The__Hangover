@@ -6,9 +6,10 @@
 
 {% block content %}
 <div class="container" style="padding-top: 2rem; padding-bottom: 4rem;">
+  {% include 'includes/breadcrumbs.html' %}
   <div class="category-header">
     <h1 class="page-title">{% if category_title %}{{ category_title }}{% elif category %}{{ category.name }}{% else %}All Drinks{% endif %}</h1>
-    <p class="list-count">{{ products|length }} results</p>
+    <p class="list-count">{{ result_count }} result{{ result_count|pluralize }}</p>
   </div>
 
   <!-- Filters -->
@@ -41,6 +42,18 @@
     <p>No products found in this category matching your filters.</p>
     <a href="{% url 'products:list' %}" class="btn btn-secondary">View All Drinks</a>
   </div>
+  {% endif %}
+
+  {% if page.has_other_pages %}
+  <nav class="pagination" aria-label="Product pages">
+    {% if page.has_previous %}
+    <a href="?page={{ page.previous_page_number }}{% if query_string %}&{{ query_string }}{% endif %}" class="btn btn-secondary">&laquo; Previous</a>
+    {% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}
+    <a href="?page={{ page.next_page_number }}{% if query_string %}&{{ query_string }}{% endif %}" class="btn btn-secondary">Next &raquo;</a>
+    {% endif %}
+  </nav>
   {% endif %}
 </div>
 {% endblock %}

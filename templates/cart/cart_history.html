@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 
 {% block title %}Cart History{% endblock %}
+{% block meta_robots %}noindex, nofollow{% endblock %}
 
 {% block content %}
 <div class="container">
@@ -64,6 +65,18 @@
     <p>No cart history recorded yet. Add items to your shopping cart while signed in!</p>
     <a href="{% url 'products:list' %}" class="btn btn-primary">Browse Drinks</a>
   </div>
+  {% endif %}
+
+  {% if page.has_other_pages %}
+  <nav class="pagination" aria-label="Cart history pages">
+    {% if page.has_previous %}
+    <a href="?page={{ page.previous_page_number }}" class="btn btn-secondary">&laquo; Previous</a>
+    {% endif %}
+    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}
+    <a href="?page={{ page.next_page_number }}" class="btn btn-secondary">Next &raquo;</a>
+    {% endif %}
+  </nav>
   {% endif %}
 </div>
 {% endblock %}

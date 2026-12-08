@@ -4,6 +4,7 @@
 
 {% block content %}
 <div class="container">
+  {% include 'includes/breadcrumbs.html' %}
   <h1 class="page-title">{{ page.title }}</h1>
   {% if page.is_draft %}
   <div style="background:#fff3cd;border:1px solid #e6c200;border-radius:8px;padding:1rem;margin-bottom:1.5rem;">

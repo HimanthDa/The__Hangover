@@ -11,6 +11,20 @@ from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 from accounts.models import calculate_age
 from products.models import Product
+from .seo import breadcrumb_list, json_ld, organization_json_ld
+
+
+def _static_page(request, template, title, description):
+    """A simple informational page with breadcrumbs and matching
+    BreadcrumbList structured data."""
+    canonical_host = settings.CANONICAL_HOST.rstrip('/')
+    trail = [('Home', '/'), (title, None)]
+    return render(request, template, {
+        'breadcrumbs': trail,
+        'structured_data': json_ld(
+            breadcrumb_list(canonical_host, trail)),
+        'meta_description': description,
+    })
 
 
 def home(request):
@@ -31,9 +45,12 @@ def home(request):
         ).count(),
     }
 
+    canonical_host = settings.CANONICAL_HOST.rstrip('/')
     return render(request, 'main/home.html', {
         'featured_products': featured_products,
         'category_counts': category_counts,
+        'structured_data': json_ld(
+            organization_json_ld(canonical_host)),
     })
 
 
@@ -81,6 +98,7 @@ def robots_txt(request):
         'Disallow: /accounts/',
         'Disallow: /cart/',
         'Disallow: /orders/',
+        'Disallow: /payments/',
         'Sitemap: https://the-hangover-ne58.vercel.app/sitemap.xml',
     ]
     return HttpResponse('\n'.join(lines), content_type='text/plain')
@@ -88,24 +106,39 @@ def robots_txt(request):
 
 def about(request):
     """About page - beverages and wine culture."""
-    return render(request, 'main/about.html')
+    return _static_page(
+        request, 'main/about.html', 'About',
+        'About The Hangover — a curated beverage marketplace for soft '
+        'drinks, cold drinks, tea, coffee and wines.')
 
 
 def contact(request):
     """Contact page. Can be extended with a contact form and email."""
-    return render(request, 'main/contact.html')
+    return _static_page(
+        request, 'main/contact.html', 'Contact',
+        'Contact The Hangover — write to support@thehangover.in with '
+        'questions about an order or a drink.')
 
 
 def drink_history(request):
     """Informational page about the history of beverages."""
-    return render(request, 'main/drink_history.html')
+    return _static_page(
+        request, 'main/drink_history.html', 'Drink History',
+        'The history of drinks — how soft drinks, cold drinks, tea, '
+        'coffee and wine made it to your glass.')
 
 
 def wine_history(request):
     """Informational page about wine history, types, regions, timeline."""
-    return render(request, 'main/wine_history.html')
+    return _static_page(
+        request, 'main/wine_history.html', 'Wine History',
+        'The history of wine — its origins, types, regions and '
+        'timeline, from the first vineyards to today.')
 
 
 def site_history(request):
     """The Hangover history page (brand + website story)."""
-    return render(request, 'main/site_history.html')
+    return _static_page(
+        request, 'main/site_history.html', 'Brand Story',
+        'The story of The Hangover — how a curated beverage '
+        'marketplace came to be.')

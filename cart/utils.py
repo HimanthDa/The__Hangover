@@ -84,16 +84,27 @@ def remove_from_cart(request, product_id):
 def get_cart_items(request):
     """
     Return list of dicts with product, quantity, price, line_total for template.
+
+    One query for all products in the cart, not one per item.
     """
     try:
         cart = get_cart(request)
         if not isinstance(cart, dict):
             return []
+        ids = []
+        for pid in cart:
+            try:
+                ids.append(int(pid))
+            except (TypeError, ValueError):
+                continue
+        products = {
+            p.id: p for p in Product.objects.filter(pk__in=ids)
+        }
         items = []
         for pid, data in cart.items():
             try:
-                product = Product.objects.get(pk=int(pid))
-            except Exception:
+                product = products[int(pid)]
+            except (KeyError, TypeError, ValueError):
                 continue
             try:
                 qty = int(data.get('quantity', 1)) if isinstance(data, dict) else 1

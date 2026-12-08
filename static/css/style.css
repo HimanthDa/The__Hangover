@@ -1053,6 +1053,47 @@ body.age-gate-open {
   font-family: var(--font-body);
 }
 
+/* Breadcrumbs: small muted trail above the page title. */
+.breadcrumbs {
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+  margin: 1rem 0 0.5rem;
+}
+
+.breadcrumbs ol {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+}
+
+.breadcrumbs a {
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.breadcrumbs a:hover {
+  color: var(--color-wine-dark);
+  text-decoration: underline;
+}
+
+.breadcrumbs .breadcrumb-sep {
+  margin-left: 0.35rem;
+  color: var(--color-text-muted);
+}
+
+/* Pagination: previous / page x of y / next. */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin: 2rem 0 0;
+  color: var(--color-text-muted);
+}
+
 /* Filters (product list) */
 .filters-bar {
   display: flex;

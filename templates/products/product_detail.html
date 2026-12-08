@@ -6,10 +6,11 @@
 
 {% block content %}
 <div class="container">
+  {% include 'includes/breadcrumbs.html' %}
   <article class="product-detail">
     <div class="product-detail-image-wrap">
       {% if product.image_url %}
-        <img src="{{ product.image_url }}" alt="{{ product.name }}" class="product-detail-image">
+        <img src="{{ product.image_url }}" alt="{{ product.name }}" class="product-detail-image" fetchpriority="high">
       {% else %}
         <div class="product-detail-image" style="display:flex;align-items:center;justify-content:center;color:#999;">No image</div>
       {% endif %}
@@ -39,14 +40,18 @@
         </form>
       </div>
 
+      {% if product.ingredients %}
       <div class="product-detail-section">
-        <h3>Ingredients</h3>
+        <h2>Ingredients</h2>
         <p>{{ product.ingredients|linebreaksbr }}</p>
       </div>
+      {% endif %}
+      {% if product.history %}
       <div class="product-detail-section">
-        <h3>History</h3>
+        <h2>History</h2>
         <p>{{ product.history|linebreaksbr }}</p>
       </div>
+      {% endif %}
     </div>
   </article>
 </div>

@@ -18,6 +18,7 @@ import uuid
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.core.validators import validate_email
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -543,12 +544,19 @@ def order_history(request):
     if not request.user.is_authenticated:
         return redirect('accounts:login')
     orders = Order.objects.filter(user=request.user).order_by('-created_at')
-    return render(request, 'orders/order_history.html', {'orders': orders})
+    paginator = Paginator(orders, 20)
+    page = paginator.get_page(request.GET.get('page'))
+    return render(request, 'orders/order_history.html', {
+        'orders': page.object_list,
+        'page': page,
+    })
 
 
 def order_detail(request, order_id):
     """Single order detail (owner, staff, or the guest session that made it)."""
-    order = get_object_or_404(Order, id=order_id)
+    order = get_object_or_404(
+        Order.objects.select_related('delivery_zone').prefetch_related('items'),
+        id=order_id)
     if not can_access_order(request, order):
         if request.user.is_authenticated:
             messages.warning(request, 'You can only view your own orders.')

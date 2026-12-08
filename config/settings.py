@@ -209,6 +209,10 @@ PAYMENTS_MAX_QUANTITY_PER_ITEM = int(os.environ.get('PAYMENTS_MAX_QUANTITY_PER_I
 # state is verified. Change with the MINIMUM_AGE environment variable.
 MINIMUM_AGE = int(os.environ.get('MINIMUM_AGE', '20'))
 
+# Public site address, used for canonical URLs and social previews.
+CANONICAL_HOST = os.environ.get(
+    'CANONICAL_HOST', 'https://the-hangover-ne58.vercel.app')
+
 # Production security: only on Vercel (HTTPS). Local development keeps
 # plain-HTTP cookies so http://127.0.0.1:8000/ keeps working.
 if IS_VERCEL:

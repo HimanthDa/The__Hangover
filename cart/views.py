@@ -3,6 +3,7 @@ Cart views: view cart, add, update quantity, remove, and cart history.
 """
 
 from django.conf import settings
+from django.core.paginator import Paginator
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import login_required
@@ -91,8 +92,11 @@ def cart_remove(request, product_id):
 def cart_history_view(request):
     """View customer's cart history."""
     history_items = CartHistory.objects.filter(user=request.user).select_related('product').order_by('-updated_at')
+    paginator = Paginator(history_items, 20)
+    page = paginator.get_page(request.GET.get('page'))
     return render(request, 'cart/cart_history.html', {
-        'history_items': history_items,
+        'history_items': page.object_list,
+        'page': page,
     })
 
 
