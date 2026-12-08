@@ -276,18 +276,44 @@ def delete_address_view(request, address_id):
 
 @login_required
 def dashboard_view(request):
-    """Admin dashboard for staff users."""
+    """Admin dashboard for staff users (Phases 1, 11)."""
     if not request.user.is_staff:
         messages.warning(request, 'Access denied. Staff only.')
         return redirect('main:home')
+
+    from datetime import timedelta
+    from django.contrib.admin.models import LogEntry
+    from django.utils import timezone
+    from support.models import SupportRequest
+
+    now = timezone.now()
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    week_ago = now - timedelta(days=7)
+    month_ago = now - timedelta(days=30)
 
     product_count = Product.objects.count()
     category_count = Category.objects.count()
     order_count = Order.objects.count()
     # Revenue counts verified payments only — unpaid orders are not revenue.
-    from payments.models import Payment
-    total_revenue = Payment.objects.filter(status='paid').aggregate(s=Sum('amount'))['s'] or 0
+    paid = Payment.objects.filter(status='paid')
+    total_revenue = paid.aggregate(s=Sum('amount'))['s'] or 0
+    revenue_today = paid.filter(
+        paid_at__gte=today_start).aggregate(s=Sum('amount'))['s'] or 0
+    revenue_week = paid.filter(
+        paid_at__gte=week_ago).aggregate(s=Sum('amount'))['s'] or 0
+    revenue_month = paid.filter(
+        paid_at__gte=month_ago).aggregate(s=Sum('amount'))['s'] or 0
     pending_payments = Payment.objects.filter(status__in=('pending', 'processing')).count()
+    # Orders grouped by status, so a stuck state is visible at a glance.
+    orders_by_status = (
+        Order.objects.values('status').annotate(count=Count('id')).order_by('status'))
+    new_customers_week = User.objects.filter(date_joined__gte=week_ago).count()
+    refunds_awaiting = Refund.objects.filter(
+        status__in=('requested', 'under_review')).count()
+    support_new = SupportRequest.objects.filter(status='new').count()
+    recent_support = SupportRequest.objects.order_by('-created_at')[:5]
+    recent_activity = LogEntry.objects.select_related(
+        'user', 'content_type').order_by('-action_time')[:10]
     recent_orders = Order.objects.select_related('user').order_by('-created_at')[:10]
 
     return render(request, 'accounts/dashboard.html', {
@@ -295,6 +321,15 @@ def dashboard_view(request):
         'category_count': category_count,
         'order_count': order_count,
         'total_revenue': total_revenue,
+        'revenue_today': revenue_today,
+        'revenue_week': revenue_week,
+        'revenue_month': revenue_month,
         'pending_payments': pending_payments,
+        'orders_by_status': orders_by_status,
+        'new_customers_week': new_customers_week,
+        'refunds_awaiting': refunds_awaiting,
+        'support_new': support_new,
+        'recent_support': recent_support,
+        'recent_activity': recent_activity,
         'recent_orders': recent_orders,
     })

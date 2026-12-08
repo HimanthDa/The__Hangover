@@ -5,10 +5,13 @@ Views for main pages: Home, About, Contact, Drink History, Wine History.
 from datetime import date
 
 from django.conf import settings
+from django.contrib import messages
+from django.core.cache import cache
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
+from support.forms import SupportRequestForm
 from accounts.models import calculate_age
 from products.models import Product
 from .seo import breadcrumb_list, json_ld, organization_json_ld
@@ -112,12 +115,60 @@ def about(request):
         'drinks, cold drinks, tea, coffee and wines.')
 
 
+CONTACT_LIMIT = 5
+CONTACT_WINDOW_SECONDS = 60 * 60
+
+
+def _client_ip(request):
+    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    if forwarded:
+        return forwarded.split(',')[0].strip()
+    return request.META.get('REMOTE_ADDR', '')
+
+
 def contact(request):
-    """Contact page. Can be extended with a contact form and email."""
-    return _static_page(
-        request, 'main/contact.html', 'Contact',
-        'Contact The Hangover — write to support@thehangover.in with '
-        'questions about an order or a drink.')
+    """Contact page with a support-request form (Phase 11).
+
+    GET shows the form; POST saves a support request and redirects
+    back with a thank-you message, so a refresh does not send the
+    message twice. A simple per-IP limit — 5 messages an hour —
+    stops the form being used to flood the inbox.
+    """
+    canonical_host = settings.CANONICAL_HOST.rstrip('/')
+    trail = [('Home', '/'), ('Contact', None)]
+    context = {
+        'breadcrumbs': trail,
+        'structured_data': json_ld(
+            breadcrumb_list(canonical_host, trail)),
+        'meta_description': (
+            'Contact The Hangover — write to support@thehangover.in with '
+            'questions about an order or a drink.'),
+    }
+    if request.method == 'POST':
+        form = SupportRequestForm(request.POST)
+        if form.is_valid():
+            ip = _client_ip(request)
+            key = f'contact_messages:{ip}'
+            sent = cache.get(key, 0)
+            if sent >= CONTACT_LIMIT:
+                messages.error(
+                    request,
+                    'You have sent several messages already. '
+                    'Please wait a while before sending another.')
+                context['form'] = form
+                return render(request, 'main/contact.html', context)
+            form.save()
+            cache.set(key, sent + 1, CONTACT_WINDOW_SECONDS)
+            messages.success(
+                request,
+                'Thank you — your message has been received. '
+                'We will get back to you by email.')
+            return redirect('main:contact')
+        context['form'] = form
+        return render(request, 'main/contact.html', context)
+
+    context['form'] = SupportRequestForm()
+    return render(request, 'main/contact.html', context)
 
 
 def drink_history(request):

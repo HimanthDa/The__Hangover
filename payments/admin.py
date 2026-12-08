@@ -1,7 +1,13 @@
-"""Admin for payments. Verified payment references are read-only:
-an admin marks a payment paid only through the actions below, which
-require a customer-submitted transaction reference and log an audit
-event with the admin's username.
+"""Admin for payments (Phases 1, 4, 11).
+
+Money never moves from this screen by hand. The payment and refund
+statuses are read-only in the form: the only way to change them is
+through the actions below, which go through the service layer, need
+a customer-submitted transaction reference where one applies, and
+log an audit event with the admin's username. The actions are
+superuser-only — a staff account can look, but cannot move money.
+Payment attempts and events are the audit trail itself, so they are
+view-only: nobody can add, edit or delete them from admin.
 """
 
 from django.contrib import admin, messages
@@ -16,6 +22,38 @@ from .services import (
 )
 
 
+def _superuser_only(request, admin_obj):
+    """Refuse a money-moving action from a non-superuser."""
+    if not request.user.is_superuser:
+        admin_obj.message_user(
+            request,
+            'Only the site owner can do that. Ask the owner to '
+            'complete this step.',
+            messages.ERROR)
+        return True
+    return False
+
+
+class PaymentAttemptInline(admin.TabularInline):
+    model = PaymentAttempt
+    extra = 0
+    readonly_fields = ('attempt_no', 'status', 'created_at')
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+class PaymentEventInline(admin.TabularInline):
+    model = PaymentEvent
+    extra = 0
+    readonly_fields = ('old_status', 'new_status', 'actor', 'note', 'created_at')
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(Payment)
 class PaymentAdmin(admin.ModelAdmin):
     list_display = (
@@ -27,14 +65,32 @@ class PaymentAdmin(admin.ModelAdmin):
         'provider_order_ref', 'verified_reference',
         'customer_reference', 'order__email',
     )
+    list_per_page = 25
+    # status and refunded_amount are deliberately NOT editable here:
+    # changing them by hand would bypass verification and the audit
+    # trail. Use the actions below.
     readonly_fields = (
         'uuid', 'provider_order_ref', 'verified_reference', 'amount',
-        'currency', 'created_at', 'paid_at', 'updated_at',
+        'currency', 'status', 'refunded_amount', 'created_at', 'paid_at',
+        'updated_at',
     )
+    inlines = [PaymentAttemptInline, PaymentEventInline]
     actions = ['mark_paid_verified', 'mark_failed']
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        if not request.user.is_superuser:
+            actions.pop('mark_paid_verified', None)
+            actions.pop('mark_failed', None)
+        return actions
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
 
     @admin.action(description='Mark selected as PAID (verified via submitted UTR)')
     def mark_paid_verified(self, request, queryset):
+        if _superuser_only(request, self):
+            return
         done, skipped = 0, 0
         for payment in queryset:
             if payment.status in ('paid', 'failed', 'expired', 'cancelled', 'refunded'):
@@ -60,6 +116,8 @@ class PaymentAdmin(admin.ModelAdmin):
 
     @admin.action(description='Mark selected as FAILED')
     def mark_failed(self, request, queryset):
+        if _superuser_only(request, self):
+            return
         done, skipped = 0, 0
         for payment in queryset:
             if mark_payment_failed(
@@ -80,6 +138,16 @@ class PaymentAttemptAdmin(admin.ModelAdmin):
     list_display = ('payment', 'attempt_no', 'status', 'created_at')
     list_filter = ('status', 'created_at')
     search_fields = ('payment__provider_order_ref',)
+    readonly_fields = ('payment', 'attempt_no', 'status', 'created_at')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(PaymentEvent)
@@ -87,6 +155,16 @@ class PaymentEventAdmin(admin.ModelAdmin):
     list_display = ('payment', 'old_status', 'new_status', 'actor', 'created_at')
     list_filter = ('new_status', 'created_at')
     search_fields = ('payment__provider_order_ref', 'actor')
+    readonly_fields = ('payment', 'old_status', 'new_status', 'actor', 'note', 'created_at')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Refund)
@@ -97,11 +175,30 @@ class RefundAdmin(admin.ModelAdmin):
     )
     list_filter = ('status', 'requested_at')
     search_fields = ('order__email', 'provider_refund_ref')
-    readonly_fields = ('refund_id', 'requested_at', 'updated_at')
+    list_per_page = 25
+    # status and approved_amount are read-only: refunds move only
+    # through the actions below, which enforce the balance rules and
+    # log an audit event.
+    readonly_fields = (
+        'refund_id', 'status', 'approved_amount',
+        'requested_at', 'updated_at',
+    )
     actions = ['approve_refunds', 'complete_refunds', 'reject_refunds']
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        if not request.user.is_superuser:
+            for name in ('approve_refunds', 'complete_refunds', 'reject_refunds'):
+                actions.pop(name, None)
+        return actions
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser
 
     @admin.action(description='Approve selected refunds (money is promised back)')
     def approve_refunds(self, request, queryset):
+        if _superuser_only(request, self):
+            return
         done, skipped = 0, 0
         for refund in queryset:
             try:
@@ -119,6 +216,8 @@ class RefundAdmin(admin.ModelAdmin):
 
     @admin.action(description='Mark selected refunds as COMPLETED (money returned)')
     def complete_refunds(self, request, queryset):
+        if _superuser_only(request, self):
+            return
         done, skipped = 0, 0
         for refund in queryset:
             if complete_refund(refund, actor=f'admin:{request.user.username}'):
@@ -132,6 +231,8 @@ class RefundAdmin(admin.ModelAdmin):
 
     @admin.action(description='Reject selected refunds')
     def reject_refunds(self, request, queryset):
+        if _superuser_only(request, self):
+            return
         done, skipped = 0, 0
         for refund in queryset:
             if reject_refund(refund, actor=f'admin:{request.user.username}'):

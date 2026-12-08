@@ -29,6 +29,55 @@
       <div class="number">{{ pending_payments }}</div>
       <div class="label">Payments Awaiting Verification</div>
     </div>
+    <div class="dashboard-stat">
+      <div class="number">{{ refunds_awaiting }}</div>
+      <div class="label">Refunds Awaiting Review</div>
+    </div>
+    <div class="dashboard-stat">
+      <div class="number">{{ support_new }}</div>
+      <div class="label">New Support Requests</div>
+    </div>
+    <div class="dashboard-stat">
+      <div class="number">{{ new_customers_week }}</div>
+      <div class="label">New Customers (7 days)</div>
+    </div>
+  </div>
+
+  <div class="dashboard-section">
+    <h2>Revenue (verified payments only)</h2>
+    <div class="dashboard-stats">
+      <div class="dashboard-stat">
+        <div class="number">₹{{ revenue_today }}</div>
+        <div class="label">Today</div>
+      </div>
+      <div class="dashboard-stat">
+        <div class="number">₹{{ revenue_week }}</div>
+        <div class="label">Last 7 days</div>
+      </div>
+      <div class="dashboard-stat">
+        <div class="number">₹{{ revenue_month }}</div>
+        <div class="label">Last 30 days</div>
+      </div>
+    </div>
+    <p style="color: #666; font-size: 0.9rem;">Days are counted in UTC, matching the server clock.</p>
+  </div>
+
+  <div class="dashboard-section">
+    <h2>Orders by Status</h2>
+    {% if orders_by_status %}
+    <div class="cart-table-wrap">
+      <table class="cart-table">
+        <thead><tr><th>Status</th><th>Orders</th></tr></thead>
+        <tbody>
+          {% for row in orders_by_status %}
+          <tr><td>{{ row.status }}</td><td>{{ row.count }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p>No orders yet.</p>
+    {% endif %}
   </div>
 
   <div class="dashboard-section">
@@ -38,6 +87,52 @@
       <a href="{% url 'admin:products_product_add' %}" class="btn btn-secondary">Add Product</a>
       <a href="{% url 'admin:products_category_add' %}" class="btn btn-secondary">Add Category</a>
     </p>
+  </div>
+
+  <div class="dashboard-section">
+    <h2>Recent Support Requests</h2>
+    {% if recent_support %}
+    <div class="cart-table-wrap">
+      <table class="cart-table">
+        <thead><tr><th>Subject</th><th>From</th><th>Status</th><th>Date</th></tr></thead>
+        <tbody>
+          {% for req in recent_support %}
+          <tr>
+            <td>{{ req.get_subject_display }}</td>
+            <td>{{ req.name }} ({{ req.email }})</td>
+            <td>{{ req.get_status_display }}</td>
+            <td>{{ req.created_at|date:"M d, Y H:i" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p><a href="{% url 'admin:support_supportrequest_changelist' %}" class="btn btn-secondary">Open Support Inbox</a></p>
+    {% else %}
+    <p>No support requests yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="dashboard-section">
+    <h2>Recent Admin Activity</h2>
+    {% if recent_activity %}
+    <div class="cart-table-wrap">
+      <table class="cart-table">
+        <thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
+        <tbody>
+          {% for entry in recent_activity %}
+          <tr>
+            <td>{{ entry.action_time|date:"M d, Y H:i" }}</td>
+            <td>{{ entry.user }}</td>
+            <td>{{ entry.get_action_flag_display }}: {{ entry.object_repr }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p>No admin activity recorded yet.</p>
+    {% endif %}
   </div>
 
   <div class="dashboard-section">

@@ -10,16 +10,44 @@
 
   <div class="content-prose">
     <p>
-      For questions about our products, shipping, or wine and beverage information, please reach out:
-    </p>
-    <ul>
-      <li><strong>Email:</strong> <a href="mailto:himanthd06@gmail.com" style="color:var(--color-wine);font-weight:600;">himanthd06@gmail.com</a></li>
-      <li><strong>Phone:</strong> +1 (555) 123-4567</li>
-      <li><strong>Address:</strong> 123 Beverage Lane, Wine Country, CA 95476</li>
-    </ul>
-    <p>
-      We typically respond within 24–48 hours. For order-related issues, please include your order number.
+      For questions about our products, shipping, or wine and beverage information, please write to us using the form below, or email us directly at
+      <a href="mailto:support@thehangover.in" style="color:var(--color-wine);font-weight:600;">support@thehangover.in</a>.
+      For order-related issues, please include your order number.
     </p>
   </div>
+
+  <form method="post" action="{% url 'main:contact' %}" class="account-form" style="max-width: 560px; margin-top: 1.5rem;">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      <div class="messages"><div class="message message-error" role="alert">{{ form.non_field_errors }}</div></div>
+    {% endif %}
+    <div class="form-row">
+      <label for="{{ form.name.id_for_label }}">Your name</label>
+      {{ form.name }}
+      {% if form.name.errors %}<p class="form-error" role="alert">{{ form.name.errors }}</p>{% endif %}
+    </div>
+    <div class="form-row">
+      <label for="{{ form.email.id_for_label }}">Email</label>
+      {{ form.email }}
+      {% if form.email.errors %}<p class="form-error" role="alert">{{ form.email.errors }}</p>{% endif %}
+    </div>
+    <div class="form-row">
+      <label for="{{ form.subject.id_for_label }}">What is it about?</label>
+      {{ form.subject }}
+      {% if form.subject.errors %}<p class="form-error" role="alert">{{ form.subject.errors }}</p>{% endif %}
+    </div>
+    <div class="form-row">
+      <label for="{{ form.order_number.id_for_label }}">Order number (optional)</label>
+      {{ form.order_number }}
+      {% if form.order_number.errors %}<p class="form-error" role="alert">{{ form.order_number.errors }}</p>{% endif %}
+    </div>
+    <div class="form-row">
+      <label for="{{ form.message.id_for_label }}">Message</label>
+      {{ form.message }}
+      {% if form.message.errors %}<p class="form-error" role="alert">{{ form.message.errors }}</p>{% endif %}
+    </div>
+    <div style="display: none;">{{ form.website }}</div>
+    <button type="submit" class="btn btn-primary">Send Message</button>
+  </form>
 </div>
 {% endblock %}
