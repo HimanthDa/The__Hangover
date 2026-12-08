@@ -9,6 +9,10 @@ from django.contrib.auth import (
 )
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import PasswordChangeForm
+from django.contrib.auth.password_validation import (
+    ValidationError as PasswordValidationError, validate_password,
+)
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib import messages
 from django.db.models import Count, Sum
 from django.db.models import Q
@@ -50,10 +54,19 @@ def signup_view(request):
 
         if not password:
             errors.append('Password is required.')
-        elif len(password) < 6:
-            errors.append('Password must be at least 6 characters long.')
         elif password != password_confirm:
             errors.append('Passwords do not match.')
+        else:
+            # Django's password validators (minimum 8 characters,
+            # not a common password, not all numbers, not too similar
+            # to the username/email). The old code only checked for 6
+            # characters, so "123456" and "password" were accepted.
+            try:
+                validate_password(
+                    password,
+                    user=User(username=username, email=email))
+            except PasswordValidationError as exc:
+                errors.extend(exc.messages)
 
         if errors:
             for err in errors:
@@ -100,7 +113,11 @@ def login_view(request):
             login(request, user)
             messages.success(request, f'Welcome back, {user.username}!')
             next_url = request.POST.get('next') or request.GET.get('next') or 'main:home'
-            if next_url.startswith('/'):
+            # Only allow redirects to this site. A bare startswith('/')
+            # check would also accept '//evil.com' (a protocol-relative
+            # URL), which sends the user off-site after signing in.
+            if url_has_allowed_host_and_scheme(
+                    next_url, allowed_hosts={request.get_host()}):
                 return redirect(next_url)
             return redirect('main:home')
         else:

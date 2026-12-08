@@ -53,20 +53,13 @@ def _vercel_bootstrap():
     except Exception as e:
         print(f'[vercel] seed error: {e}')
 
-    # Auto-create Superuser Admin for Vercel deployment
+    # Admin account: created once from the ADMIN_PASSWORD environment
+    # variable. The password is never reset here — the old code reset
+    # it to a hardcoded value on every cold start, which meant anyone
+    # who read the public repo knew the live admin password.
     try:
-        from django.contrib.auth import get_user_model
-        User = get_user_model()
-        if not User.objects.filter(username='admin').exists():
-            User.objects.create_superuser('admin', 'admin@thehangover.com', 'ChangeMe123!')
-            print('[vercel] Superuser admin created')
-        else:
-            admin_user = User.objects.get(username='admin')
-            admin_user.set_password('ChangeMe123!')
-            admin_user.is_staff = True
-            admin_user.is_superuser = True
-            admin_user.save()
-            print('[vercel] Superuser admin updated')
+        from accounts.admin_setup import ensure_admin
+        ensure_admin(os.environ.get('ADMIN_PASSWORD'))
     except Exception as e:
         print(f'[vercel] admin creation error: {e}')
 

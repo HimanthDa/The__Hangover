@@ -58,7 +58,7 @@
     </p>
 
     <p style="margin-top:2rem;">
-      <a href="#" onclick="window.print();return false;" class="btn btn-secondary">Print Receipt</a>
+      <a href="#" id="print-receipt" class="btn btn-secondary">Print Receipt</a>
       <a href="{% url 'orders:receipt_pdf' order.id %}" class="btn btn-secondary">Download PDF</a>
     </p>
   </div>

@@ -9,8 +9,21 @@ from pathlib import Path
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get('SECRET_KEY', 'the-hangover-beverage-ecommerce-secret-key-2026-v1-prod')
+IS_VERCEL = 'VERCEL' in os.environ or 'VERCEL_ENV' in os.environ
+
+# SECRET_KEY must come from the environment in production. The old
+# committed fallback value has been removed: it was public (the repo is
+# public), so it must never be used again. On Vercel, a missing key is a
+# hard error so the site never silently runs with a known key. Locally,
+# a clearly labelled dev-only key is used instead.
+SECRET_KEY = os.environ.get('SECRET_KEY')
+if not SECRET_KEY:
+    if IS_VERCEL:
+        from django.core.exceptions import ImproperlyConfigured
+        raise ImproperlyConfigured(
+            'SECRET_KEY is not set. Set it in the Vercel environment '
+            'variables; the site will not start without it.')
+    SECRET_KEY = 'dev-only-insecure-key-do-not-use-in-production'
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DEBUG', 'False').lower() in {'1', 'true', 'yes', 'on'}
@@ -18,19 +31,17 @@ DEBUG = os.environ.get('DEBUG', 'False').lower() in {'1', 'true', 'yes', 'on'}
 if not DEBUG:
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 
-IS_VERCEL = 'VERCEL' in os.environ or 'VERCEL_ENV' in os.environ
-
-DEFAULT_HOSTS = ['localhost', '127.0.0.1', '*']
+DEFAULT_HOSTS = ['localhost', '127.0.0.1']
 VERCEL_HOST = os.environ.get('VERCEL_URL') or os.environ.get('VERCEL_PROJECT_PRODUCTION_URL') or os.environ.get('VERCEL_BRANCH_URL')
 if VERCEL_HOST:
     DEFAULT_HOSTS.append(VERCEL_HOST.replace('https://', '').replace('http://', ''))
 
 ALLOWED_HOSTS = [host.strip() for host in os.environ.get('ALLOWED_HOSTS', ','.join(DEFAULT_HOSTS)).split(',') if host.strip()]
-ALLOWED_HOSTS.extend(['.vercel.app', '.app.github.dev', '.now.sh', '*'])
+ALLOWED_HOSTS.extend(['.vercel.app', '.app.github.dev', '.now.sh'])
 ALLOWED_HOSTS = list(dict.fromkeys(ALLOWED_HOSTS))
 
 CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',') if origin.strip()]
-CSRF_TRUSTED_ORIGINS.extend(['https://the-hangover-ne58.vercel.app', 'https://*.vercel.app'])
+CSRF_TRUSTED_ORIGINS.extend(['https://the-hangover-ne58.vercel.app'])
 if VERCEL_HOST:
     vercel_origin = f'https://{VERCEL_HOST.replace("https://", "").replace("http://", "")}'
     if vercel_origin not in CSRF_TRUSTED_ORIGINS:
@@ -69,6 +80,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'main.middleware.ContentSecurityPolicyMiddleware',
+    'accounts.middleware.LoginRateLimitMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -185,11 +198,52 @@ WHITENOISE_USE_FINDERS = True
 
 
 # Media files (user-uploaded product images)
-MEDIA_URL = 'media/'
+MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# Upload limits: the only file uploads are product images in admin.
+# 5 MB is plenty for a product photo and stops oversized uploads.
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Logging: console only. On Vercel the function logs capture stdout;
+# locally the same output appears in the runserver terminal. No log
+# file is written, so no request data accumulates on disk.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'simple': {
+            'format': '[{levelname}] {name}: {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'simple',
+        },
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console'],
+            'level': 'INFO',
+        },
+        'django.request': {
+            'handlers': ['console'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        'django.security': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}
 
 # Login redirect URLs (for Django auth)
 LOGIN_REDIRECT_URL = 'main:home'
@@ -222,9 +276,14 @@ if IS_VERCEL:
     SECURE_CONTENT_TYPE_NOSNIFF = True
     SECURE_BROWSER_XSS_FILTER = True
     X_FRAME_OPTIONS = 'DENY'
-    if not os.environ.get('SECRET_KEY'):
-        import logging as _logging
-        _logging.getLogger(__name__).warning(
-            'SECRET_KEY is not set in the environment; the committed '
-            'fallback key is in use. Set SECRET_KEY in Vercel now.'
-        )
+    # HSTS: the live site is HTTPS-only (Vercel). One year, including
+    # subdomains of the site host. Preload is NOT enabled: it is a
+    # one-way door that needs the owner's explicit decision.
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = False
+
+# security.W021 (HSTS preload) is silenced on purpose: submitting the
+# domain to the browser preload list is permanent and irreversible,
+# so it needs the owner's explicit decision, not a default.
+SILENCED_SYSTEM_CHECKS = ['security.W021']

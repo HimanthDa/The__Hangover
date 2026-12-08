@@ -219,4 +219,14 @@
         });
     });
   }
+
+  // Receipt print button (no inline onclick, so the Content Security
+  // Policy can forbid inline event handlers).
+  var printButton = document.getElementById('print-receipt');
+  if (printButton) {
+    printButton.addEventListener('click', function (event) {
+      event.preventDefault();
+      window.print();
+    });
+  }
 })();
