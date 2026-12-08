@@ -25,12 +25,40 @@
     function showAgeGate() {
       ageGateModal.hidden = false;
       document.body.classList.add('age-gate-open');
+      // Move keyboard focus into the dialog: a keyboard user must
+      // not have to tab through the page behind the modal to reach it.
+      dobInput.focus();
     }
 
     function hideAgeGate() {
       ageGateModal.hidden = true;
       document.body.classList.remove('age-gate-open');
     }
+
+    // Keep Tab inside the dialog while it is open (WCAG 2.2, 2.4.3):
+    // the gate has no close button, so focus must cycle between the
+    // date field and the submit button (or the retry button).
+    ageGateModal.addEventListener('keydown', function (e) {
+      if (e.key !== 'Tab' || ageGateModal.hidden) { return; }
+      var focusable = ageGateModal.querySelectorAll(
+        'input, button, [href], [tabindex]:not([tabindex="-1"])'
+      );
+      var visible = [];
+      for (var i = 0; i < focusable.length; i++) {
+        var el = focusable[i];
+        if (!el.hidden && el.offsetParent !== null) { visible.push(el); }
+      }
+      if (visible.length === 0) { return; }
+      var first = visible[0];
+      var last = visible[visible.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    });
 
     function ageFromDob(dob) {
       var today = new Date();
@@ -91,6 +119,7 @@
         } else {
           ageFormView.hidden = true;
           ageDeniedView.hidden = false;
+          ageRetryBtn.focus();
         }
       });
     }

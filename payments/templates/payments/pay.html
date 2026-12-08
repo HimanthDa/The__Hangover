@@ -18,7 +18,7 @@
   </p>
   {% endif %}
 
-  <div class="checkout-layout" style="max-width: 900px; margin: 0 auto; display: grid; grid-template-columns: 1fr 340px; gap: 2rem;">
+  <div class="checkout-layout" style="max-width: 900px; margin: 0 auto;">
     <div style="background: #fff; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
       <p style="margin: 0 0 0.25rem; color: #555;">Order #{{ order.id }} &middot; Payment reference <strong>{{ payment.provider_order_ref }}</strong></p>
       <p style="margin: 0 0 1rem; font-size: 1.25rem; font-weight: 700;">Total payable: ₹{{ payment.amount }}</p>

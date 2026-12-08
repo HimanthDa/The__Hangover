@@ -49,7 +49,7 @@
                 <input type="hidden" name="quantity" value="{{ item.quantity|add:'-1' }}">
                 <button type="submit" class="btn btn-secondary" style="padding:0.35rem 0.6rem;" aria-label="Decrease quantity of {{ item.product.name }}">−</button>
               </form>
-              <span style="min-width:2rem;text-align:center;font-weight:600;" aria-label="Quantity">{{ item.quantity }}</span>
+              <span style="min-width:2rem;text-align:center;font-weight:600;"><span class="visually-hidden">Quantity: </span>{{ item.quantity }}</span>
               <form action="{% url 'cart:update' item.product.id %}" method="post" style="display:inline;">
                 {% csrf_token %}
                 <input type="hidden" name="quantity" value="{{ item.quantity|add:'1' }}">

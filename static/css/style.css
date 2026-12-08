@@ -33,6 +33,59 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Visible keyboard focus everywhere (WCAG 2.2 AA, 2.4.7). */
+:focus-visible {
+  outline: 3px solid var(--color-wine-dark);
+  outline-offset: 2px;
+}
+
+/* Text hidden visually but read by screen readers. */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Skip link: hidden until a keyboard user tabs to it. */
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 3000;
+  background: var(--color-wine-dark);
+  color: #fff;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0 0 8px 8px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+.skip-link:focus {
+  top: 0;
+  color: #fff;
+}
+
+/* Respect users who ask for less motion (WCAG 2.2 AA, 2.3.3). */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}
+
 body {
   margin: 0;
   font-family: var(--font-body);
@@ -253,6 +306,7 @@ body {
 .btn {
   display: inline-block;
   padding: 0.6rem 1.25rem;
+  min-height: 44px;
   font-family: var(--font-body);
   font-size: 1rem;
   font-weight: 500;
@@ -438,7 +492,9 @@ body {
 /* Footer */
 .site-footer {
   background: #f5f5f5;
-  color: var(--color-text-muted);
+  /* #565d68 on #f5f5f5 is 6.09:1 (WCAG AA). The old muted grey
+     (#6b7280) was 4.43:1 here and failed AA for normal text. */
+  color: #565d68;
   padding: 3rem 0 1.5rem;
   margin-top: 4rem;
 }
@@ -462,7 +518,6 @@ body {
 .footer-col ul {
   margin: 0;
   font-size: 0.95rem;
-  opacity: 0.9;
 }
 
 .footer-col ul {
@@ -492,31 +547,10 @@ body {
 }
 
 /* Home hero */
-.hero {
-  background: linear-gradient(135deg, var(--color-wine-dark) 0%, var(--color-wine) 50%, #8b3d47 100%);
-  color: var(--color-white);
-  padding: 4rem 0;
-  text-align: center;
-  margin-bottom: 2rem;
-}
-
-.hero h1 {
-  font-family: var(--font-display);
-  font-size: clamp(2rem, 5vw, 3rem);
-  margin: 0 0 0.5rem;
-}
-
-.hero p {
-  font-size: 1.15rem;
-  opacity: 0.95;
-  max-width: 600px;
-  margin: 0 auto 1.5rem;
-}
-
-.hero .btn {
-  background: var(--color-amber);
-  color: var(--color-wine-dark);
-}
+/* The old gradient hero is unused — the home page uses
+   .hero--redesigned (navy panel). This block is removed rather than
+   kept: its .hero .btn rule put navy text on a red background
+   (2.0:1 contrast, a WCAG failure) for a button nobody sees. */
 
 /* Category chips on home */
 .category-chips {
@@ -835,6 +869,14 @@ body.age-gate-open {
   border-radius: 4px;
 }
 
+/* Cart stepper (+/−) and Remove buttons: at least 44×44 px touch
+   targets. The inline padding on these buttons only sets their
+   padding; the min-height/min-width here set their size. */
+.cart-table .btn {
+  min-height: 44px;
+  min-width: 44px;
+}
+
 .cart-total-row {
   font-weight: 600;
   font-size: 1.1rem;
@@ -1028,6 +1070,8 @@ body.age-gate-open {
   border: 1px solid var(--color-cream-dark);
   border-radius: var(--radius);
   padding: 0.4rem 0.7rem;
+  min-height: 44px;
+  min-width: 44px;
   font-size: 1.25rem;
   line-height: 1;
   color: var(--color-wine-dark);
@@ -1045,7 +1089,11 @@ body.age-gate-open {
   .site-header.nav-open .header-nav {
     border-top: 1px solid var(--color-cream-dark);
   }
-  .nav-main {
+  /* Note: the base rule is ".header-nav .nav-main" (two classes),
+     so these rules must carry the same qualifier — a bare
+     ".nav-main" here loses on specificity and the nav never
+     collapses on mobile (found by the Phase 7 browser check). */
+  .header-nav .nav-main {
     display: none;
     order: 3;
     width: 100%;
@@ -1053,7 +1101,7 @@ body.age-gate-open {
     gap: 0.25rem;
     padding: 0.5rem 0 0.75rem;
   }
-  .site-header.nav-open .nav-main {
+  .site-header.nav-open .header-nav .nav-main {
     display: flex;
   }
   .header-actions .search-form {
