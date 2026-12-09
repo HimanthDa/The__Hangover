@@ -21,6 +21,7 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.core.validators import validate_email
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib import messages
 from django.views.decorators.http import require_http_methods, require_POST
 from django.contrib.auth.decorators import login_required
@@ -35,9 +36,17 @@ from payments.services import (
     can_access_order,
     create_payment_for_order,
     is_demo_mode,
+    refresh_payment_status,
 )
 
 import logging
+
+
+def _login_redirect(request):
+    """Send a guest to sign in, remembering where they were going,
+    so after signing in they land back on the order page instead
+    of the home page."""
+    return redirect(f"{reverse('accounts:login')}?next={request.path}")
 
 
 def _user_can_view_order(user, order):
@@ -493,6 +502,12 @@ def order_confirmation(request, order_id):
         # starts a fresh payment session for the same order — this is
         # what the "Try a New Payment" button relies on.
         payment = create_payment_for_order(order, request.user)
+    elif payment.status in ('pending', 'processing'):
+        # The stored status may be stale: a payment whose time ran
+        # out is expired even if nobody has visited its page yet.
+        # Refresh it first, so a dead session is never handed back.
+        if refresh_payment_status(payment) in ('failed', 'expired'):
+            payment = create_payment_for_order(order, request.user)
     return redirect('payments:pay', payment_uuid=payment.uuid)
 
 
@@ -503,7 +518,7 @@ def receipt(request, order_id):
         messages.warning(request, 'You can only view your own orders.')
         if request.user.is_authenticated:
             return redirect('orders:history')
-        return redirect('accounts:login')
+        return _login_redirect(request)
     if _paid_payment_for_order(order) is None and order.status != 'confirmed':
         messages.info(request, 'This order has no verified payment yet.')
         return redirect('orders:confirmation', order_id=order.id)
@@ -517,7 +532,7 @@ def receipt_pdf(request, order_id):
         messages.warning(request, 'You can only view your own orders.')
         if request.user.is_authenticated:
             return redirect('orders:history')
-        return redirect('accounts:login')
+        return _login_redirect(request)
     if _paid_payment_for_order(order) is None and order.status != 'confirmed':
         messages.info(request, 'This order has no verified payment yet.')
         return redirect('orders:confirmation', order_id=order.id)
@@ -542,7 +557,7 @@ def receipt_pdf(request, order_id):
 def order_history(request):
     """List of user's orders (requires login)."""
     if not request.user.is_authenticated:
-        return redirect('accounts:login')
+        return _login_redirect(request)
     orders = Order.objects.filter(user=request.user).order_by('-created_at')
     paginator = Paginator(orders, 20)
     page = paginator.get_page(request.GET.get('page'))
@@ -561,7 +576,7 @@ def order_detail(request, order_id):
         if request.user.is_authenticated:
             messages.warning(request, 'You can only view your own orders.')
             return redirect('orders:history')
-        return redirect('accounts:login')
+        return _login_redirect(request)
     return render(request, 'orders/order_detail.html', {
         'order': order,
         'payment': order.payments.order_by('-created_at').first(),
