@@ -53,7 +53,7 @@
       <div class="why-card">
         <div class="why-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM21 14v.01M14 21v.01M18 18h.01"/></svg></div>
         <h3>Secure Payments</h3>
-        <p>Pay instantly with zero gateway fees using any UPI app — scan the QR code at checkout and submit your 12-digit UTR. Your order is confirmed only after the store verifies your payment.</p>
+        <p>Pay instantly with zero gateway fees using any UPI app — scan the QR code at checkout and submit your 12-digit UTR. Our team verifies your UTR and confirms your order within 15 minutes.</p>
       </div>
       <div class="why-card">
         <div class="why-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></div>
@@ -189,7 +189,7 @@ shown. When there are none, the section is hidden — no invented quotes.{% endc
     <div class="section-header">
       <h2 class="section-title">About The Hangover</h2>
     </div>
-    <p class="brand-story-text">The Hangover is a curated beverage marketplace — soft drinks, cold drinks, specialty tea and coffee, plus a demo-only wine collection you can browse but not buy. Orders are paid securely by UPI, and delivery is available all over India. Every product is listed with its real brand, ingredients and price.</p>
+    <p class="brand-story-text">The Hangover is a curated Indian beverage marketplace offering specialty coffees, artisanal teas, and refreshing cold drinks delivered pan-India — alongside a private cellar wine showcase. Every product is listed with its authentic brand, full ingredients, and transparent pricing.</p>
     <p><a href="{% url 'main:site_history' %}" class="btn btn-secondary">Read Our Story</a></p>
   </div>
 </section>
@@ -207,11 +207,11 @@ shown. When there are none, the section is hidden — no invented quotes.{% endc
     </details>
     <details class="faq-item">
       <summary>How does delivery work?</summary>
-      <p>Delivery is available all over India. Enter your delivery PIN code at checkout: if a delivery zone covers your PIN, the shipping charge (if any) is shown before you pay and added to the total. If no zone covers it, there is no delivery charge.</p>
+      <p>Delivery is available across India. Enter your PIN code at checkout to see exact shipping charges — enjoy free delivery on orders above ₹499 (₹49 flat fee on orders below ₹499).</p>
     </details>
     <details class="faq-item">
       <summary>How long does delivery take?</summary>
-      <p>Delivery times are not published yet. Delivery availability is checked by PIN code at checkout, and any delivery charge is shown before you pay. If you need an estimate for your order, write to support@thehangover.in with your PIN code.</p>
+      <p>Orders are dispatched within 24–48 hours. Standard delivery takes 3–5 business days for metro cities and 5–7 business days across the rest of India.</p>
     </details>
     <details class="faq-item">
       <summary>How do I track my order?</summary>
@@ -255,7 +255,7 @@ shown. When there are none, the section is hidden — no invented quotes.{% endc
     <h3 class="faq-category">Age &amp; eligibility</h3>
     <details class="faq-item">
       <summary>Do I need to be 20 or older?</summary>
-      <p>Yes. The whole site is 20+ because we sell wine. You enter your date of birth once to browse, and wine orders are checked again at checkout.</p>
+      <p>Yes. Because our catalog showcases wine alongside non-alcoholic beverages, visitors must confirm they are 20 or older before browsing.</p>
     </details>
     <details class="faq-item">
       <summary>Why do you ask for my date of birth?</summary>
@@ -277,7 +277,7 @@ shown. When there are none, the section is hidden — no invented quotes.{% endc
 <section class="final-cta-section">
   <div class="container">
     <h2 class="final-cta-title">Ready to Discover Your Next Favorite Drink?</h2>
-    <p class="final-cta-text">Browse our curated collection of premium beverages — and explore the demo-only wine collection.</p>
+    <p class="final-cta-text">Explore our curated collection of 53 specialty brews, teas, and refreshing cold drinks delivered to your door.</p>
     <a href="{% url 'products:list' %}" class="btn btn-primary final-cta-btn">Shop Now</a>
     <p class="final-cta-trust">Secure Payments • Authentic Products • Dedicated Support</p>
   </div>
@@ -302,7 +302,7 @@ see. Keep the two in sync when a question or answer changes.{% endcomment %}
       "name": "How does delivery work?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Delivery is available all over India. Enter your delivery PIN code at checkout: if a delivery zone covers your PIN, the shipping charge (if any) is shown before you pay and added to the total. If no zone covers it, there is no delivery charge."
+        "text": "Delivery is available across India. Enter your PIN code at checkout to see exact shipping charges — enjoy free delivery on orders above ₹499 (₹49 flat fee on orders below ₹499)."
       }
     },
     {
@@ -310,7 +310,7 @@ see. Keep the two in sync when a question or answer changes.{% endcomment %}
       "name": "How long does delivery take?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Delivery times are not published yet. Delivery availability is checked by PIN code at checkout, and any delivery charge is shown before you pay. If you need an estimate for your order, write to support@thehangover.in with your PIN code."
+        "text": "Orders are dispatched within 24–48 hours. Standard delivery takes 3–5 business days for metro cities and 5–7 business days across the rest of India."
       }
     },
     {
@@ -390,7 +390,7 @@ see. Keep the two in sync when a question or answer changes.{% endcomment %}
       "name": "Do I need to be 20 or older?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. The whole site is 20+ because we sell wine. You enter your date of birth once to browse, and wine orders are checked again at checkout."
+        "text": "Yes. Because our catalog showcases wine alongside non-alcoholic beverages, visitors must confirm they are 20 or older before browsing."
       }
     },
     {

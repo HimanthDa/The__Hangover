@@ -260,10 +260,12 @@ class CheckoutDeliveryTests(TestCase):
         self.assertEqual(order.delivery_zone, self.zone)
         self.assertEqual(order.total, Decimal('500'))
 
-    def test_uncovered_pin_places_order_free(self):
+    def test_uncovered_pin_below_threshold_pays_flat_fee(self):
         # Delivery is available all over India: an Indian PIN no
-        # active zone covers still places an order, with no delivery
-        # charge and no zone.
+        # active zone covers still places an order, with no zone.
+        # All-India fallback (owner-stated policy, Dec 2026): the
+        # Rs. 100 subtotal is below the Rs. 499 free threshold, so
+        # the Rs. 49 flat fee applies.
         self._fill_cart(quantity=2)
         data = dict(
             self.valid, postal_code='110001', city='New Delhi',
@@ -273,16 +275,32 @@ class CheckoutDeliveryTests(TestCase):
         self.assertEqual(response.status_code, 302)
         order = Order.objects.get()
         self.assertEqual(order.subtotal, Decimal('100'))
+        self.assertEqual(order.delivery_fee, Decimal('49'))
+        self.assertIsNone(order.delivery_zone)
+        self.assertEqual(order.total, Decimal('149'))
+        payment = Payment.objects.get(order=order)
+        self.assertEqual(payment.amount, Decimal('149'))
+
+    def test_uncovered_pin_at_threshold_ships_free(self):
+        # 10 x 50 = 500 subtotal, at/above the Rs. 499 free
+        # threshold: no delivery charge even with no zone.
+        self._fill_cart(quantity=10)
+        data = dict(
+            self.valid, postal_code='110001', city='New Delhi',
+            checkout_key=self._get_checkout_key(),
+        )
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 302)
+        order = Order.objects.get()
+        self.assertEqual(order.subtotal, Decimal('500'))
         self.assertEqual(order.delivery_fee, Decimal('0'))
         self.assertIsNone(order.delivery_zone)
-        self.assertEqual(order.total, Decimal('100'))
-        payment = Payment.objects.get(order=order)
-        self.assertEqual(payment.amount, Decimal('100'))
+        self.assertEqual(order.total, Decimal('500'))
 
-    def test_inactive_zone_places_order_free(self):
+    def test_inactive_zone_pin_pays_flat_fee_below_threshold(self):
         # Deactivating the only zone leaves the PIN uncovered, which
-        # is still serviceable: the order goes through with no
-        # delivery charge and no zone.
+        # is still serviceable: the order goes through with no zone,
+        # and the Rs. 100 subtotal pays the Rs. 49 all-India flat fee.
         self.zone.is_active = False
         self.zone.save()
         self._fill_cart(quantity=2)
@@ -290,9 +308,9 @@ class CheckoutDeliveryTests(TestCase):
         response = self.client.post(self.url, data)
         self.assertEqual(response.status_code, 302)
         order = Order.objects.get()
-        self.assertEqual(order.delivery_fee, Decimal('0'))
+        self.assertEqual(order.delivery_fee, Decimal('49'))
         self.assertIsNone(order.delivery_zone)
-        self.assertEqual(order.total, Decimal('100'))
+        self.assertEqual(order.total, Decimal('149'))
 
     def test_below_zone_minimum_is_rejected(self):
         # 1 x 50 = 50 subtotal, below the zone minimum of 99.

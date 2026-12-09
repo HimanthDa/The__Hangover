@@ -100,10 +100,15 @@ class FaqWordingTests(TestCase):
         response = self.client.get(reverse('main:home'))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
+        # Owner-stated delivery policies (Dec 2026): all-India
+        # availability, the Rs. 499 free-delivery threshold and the
+        # Rs. 49 flat fee below it.
         self.assertIn(
-            'Delivery is available all over India', content)
+            'Delivery is available across India', content)
         self.assertIn(
-            'If no zone covers it, there is no delivery charge', content)
+            'free delivery on orders above ₹499', content)
+        self.assertIn(
+            '₹49 flat fee on orders below ₹499', content)
         self.assertNotIn(
             'no delivery charge is added and the store confirms the '
             'delivery details with you after ordering', content)

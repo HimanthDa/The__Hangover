@@ -112,7 +112,8 @@
               {% if delivery_info.fee %}₹{{ delivery_info.fee|floatformat:0 }} delivery charge{% else %}free delivery{% endif %}.
               {% if delivery_info.zone.delivery_time_text %}Estimated: {{ delivery_info.zone.delivery_time_text }}.{% endif %}</p>
           {% else %}
-            <p>Delivery to {{ delivery_info.pin }} is available all over India — no delivery charge.</p>
+            <p>Delivery to {{ delivery_info.pin }} is available all over India —
+              {% if delivery_info.fee %}₹{{ delivery_info.fee|floatformat:0 }} delivery charge (free on orders above ₹499){% else %}no delivery charge{% endif %}.</p>
           {% endif %}
         {% endif %}
         <p><a href="{% url 'policies:detail' slug='shipping-policy' %}">Shipping policy</a> · <a href="{% url 'policies:detail' slug='return-and-refund-policy' %}">Returns &amp; refunds</a></p>

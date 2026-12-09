@@ -38,8 +38,11 @@ def home(request):
     # (demo-only) products never appear here — the homepage shows
     # only items a visitor can actually buy via UPI. Wines stay
     # visible on their own category page with their Demo Only notice.
+    # Best Sellers are excluded too, so no drink appears twice on
+    # the homepage.
     featured_products = Product.objects.filter(
         is_active=True, in_stock=True, is_restricted=False,
+        is_best_seller=False,
     ).select_related('category').order_by('-featured', 'name')[:8]
 
     # Best Sellers: owner-curated picks only (is_best_seller), never

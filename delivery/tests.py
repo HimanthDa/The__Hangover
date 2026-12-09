@@ -50,13 +50,29 @@ class DeliveryZoneTests(TestCase):
         self.assertIn('above', self.zone.limit_error(Decimal('10000')))
         self.assertIsNone(self.zone.limit_error(Decimal('500')))
 
-    def test_delivery_for_uncovered_pin_is_free(self):
-        # Delivery is available all over India: a PIN no zone covers
-        # is serviceable with no delivery charge.
+    def test_delivery_for_uncovered_pin_is_free_at_threshold(self):
+        # All-India fallback (owner-stated policy, Dec 2026): a PIN
+        # no zone covers is serviceable; orders of Rs. 499 or more
+        # ship free.
         zone, fee, error = delivery_for('110001', 'INDIA', Decimal('500'))
         self.assertIsNone(zone)
         self.assertEqual(fee, Decimal('0'))
         self.assertIsNone(error)
+        zone, fee, error = delivery_for('110001', 'INDIA', Decimal('499'))
+        self.assertEqual(fee, Decimal('0'))
+
+    def test_delivery_for_uncovered_pin_pays_flat_fee_below_threshold(self):
+        zone, fee, error = delivery_for('110001', 'INDIA', Decimal('498'))
+        self.assertIsNone(zone)
+        self.assertEqual(fee, Decimal('49'))
+        self.assertIsNone(error)
+        zone, fee, error = delivery_for('110001', 'INDIA', Decimal('100'))
+        self.assertEqual(fee, Decimal('49'))
+
+    def test_delivery_for_uncovered_pin_above_threshold_is_free(self):
+        zone, fee, error = delivery_for('110001', 'INDIA', Decimal('1500'))
+        self.assertIsNone(zone)
+        self.assertEqual(fee, Decimal('0'))
 
     def test_delivery_for_covered_pin(self):
         zone, fee, error = delivery_for('141001', 'INDIA', Decimal('500'))
@@ -74,6 +90,40 @@ class DeliveryZoneTests(TestCase):
         zone, fee, error = delivery_for('SW1A1AA', 'UNITED KINGDOM', Decimal('500'))
         self.assertIsNone(zone)
         self.assertEqual(fee, Decimal('0'))
+
+class ProductPinCheckFeeTests(TestCase):
+    """The product-page PIN check shows the all-India fallback fee
+    honestly: a cheap product at an uncovered PIN shows the Rs. 49
+    charge, an expensive one shows no charge."""
+
+    def _product(self, price):
+        from products.models import Category, Product
+        category = Category.objects.create(
+            name='Soft Drinks', slug='soft-drinks')
+        return Product.objects.create(
+            category=category, name='Cola', slug='cola', brand='BrandX',
+            price=price, description='Soda', ingredients='Water.',
+            is_active=True, in_stock=True)
+
+    def test_uncovered_pin_shows_flat_fee_for_cheap_product(self):
+        from django.urls import reverse
+        self._product(45)
+        response = self.client.get(
+            reverse('products:detail', kwargs={'slug': 'cola'}),
+            {'pin': '110001'})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '₹49 delivery charge')
+        self.assertContains(response, 'free on orders above ₹499')
+
+    def test_uncovered_pin_shows_no_charge_for_expensive_product(self):
+        from django.urls import reverse
+        self._product(550)
+        response = self.client.get(
+            reverse('products:detail', kwargs={'slug': 'cola'}),
+            {'pin': '110001'})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'no delivery charge')
+
 
 class DeliveryZoneValidationTests(TestCase):
     """Second audit Phase 4: impossible zone configuration is

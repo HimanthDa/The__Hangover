@@ -22,12 +22,9 @@ so the full text stays in the page.
       <p class="product-card-brand">{{ product.brand }}</p>
       {% comment %}Pack size uses the real display value (package_size,
       else net quantity + unit, else volume). When the store has not
-      supplied one, the muted fallback keeps cards aligned instead
-      of inventing a size.{% endcomment %}
+      supplied one, no pack line is shown at all — no placeholder.{% endcomment %}
       {% if product.package_display %}
       <p class="product-card-pack">{{ product.package_display }}</p>
-      {% else %}
-      <p class="product-card-pack product-card-pack-empty">Pack size not listed</p>
       {% endif %}
       <p class="product-card-desc">{{ product.description }}</p>
     </a>

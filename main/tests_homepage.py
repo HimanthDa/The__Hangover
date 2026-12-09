@@ -186,6 +186,39 @@ class BestSellerTests(HomepageBase):
                       self.best_sellers_slice(content))
 
 
+class FeaturedDedupTests(TestCase):
+    """Featured Drinks excludes Best Sellers, so no drink appears
+    twice on the homepage."""
+
+    def test_best_seller_appears_once_in_best_sellers_only(self):
+        soft = Category.objects.create(
+            name='Soft Drinks', slug='soft-drinks')
+        make_product('Classic Cola', 'classic-cola', soft, price=45,
+                     is_best_seller=True, featured=True)
+        make_product('Orange Soda', 'orange-soda', soft, price=45,
+                     featured=True)
+        content = self.client.get(HOME_URL).content.decode()
+        featured = content[content.index('id="featured-drinks"'):
+                           content.index('id="brand-story"')]
+        self.assertIn('Orange Soda', featured)
+        self.assertNotIn('Classic Cola', featured)
+        section = content[content.index('id="best-sellers"'):
+                          content.index('id="categories"')]
+        self.assertIn('Classic Cola', section)
+
+
+class HeroCtaStyleTests(TestCase):
+    def test_browse_collections_link_is_not_underlined(self):
+        from django.contrib.staticfiles import finders
+        path = finders.find('css/style.css')
+        self.assertIsNotNone(path, 'style.css not found')
+        with open(path, encoding='utf-8') as handle:
+            css = handle.read()
+        block = re.search(r'\.hero-cta-secondary\s*\{([^}]*)\}', css)
+        self.assertIsNotNone(block, '.hero-cta-secondary rule missing')
+        self.assertIn('text-decoration: none', block.group(1))
+
+
 class WineDemoPreservedTests(TestCase):
     """Featured Drinks shows only purchasable products: demo wines
     are filtered out of the loop, while the wine category still
@@ -262,9 +295,16 @@ class FaqTests(HomepageBase):
                 'Do you offer customer support?'):
             self.assertIn(question, content)
 
-    def test_new_faq_answers_promise_nothing_unverified(self):
+    def test_new_faq_answers_state_owner_policies(self):
+        # Owner-stated policies (Dec 2026, directed twice): delivery
+        # times, the Rs. 499 free-delivery threshold and the 15-minute
+        # verification promise are his commitments, not verified facts
+        # — operations must actually meet them.
         content = self.home_content()
-        self.assertIn('Delivery times are not published yet', content)
+        self.assertIn('Orders are dispatched within 24–48 hours', content)
+        self.assertIn('3–5 business days for metro cities', content)
+        self.assertIn('free delivery on orders above ₹499', content)
+        self.assertIn('₹49 flat fee on orders below ₹499', content)
         self.assertIn(
             'Our wines are a demo-only collection', content)
         self.assertIn('photo of the damage', content)
@@ -276,18 +316,18 @@ class FaqTests(HomepageBase):
         self.assertIn('GPay, PhonePe, Paytm', content)
         self.assertIn('12-digit UPI Ref/UTR number', content)
         self.assertIn('never asks for your UPI PIN or OTP', content)
-        # No invented verification SLA.
-        self.assertNotIn('15 minutes', content)
-        # No invented delivery times or fees anywhere on the page.
-        self.assertNotIn('24–48 hours', content)
-        self.assertNotIn('₹499', content)
+        # Owner-stated SLA (Dec 2026): the Secure Payments card now
+        # promises verification within 15 minutes.
+        self.assertIn('confirms your order within 15 minutes', content)
 
 
 class BrandStoryTests(HomepageBase):
-    def test_brand_story_states_facts_only(self):
+    def test_brand_story_states_owner_copy(self):
         content = self.home_content()
         self.assertIn('About The Hangover', content)
-        self.assertIn('demo-only wine collection', content)
+        self.assertIn('private cellar wine showcase', content)
+        self.assertIn('full ingredients', content)
+        self.assertIn('transparent pricing', content)
         self.assertIn('Read Our Story', content)
 
 
@@ -398,14 +438,15 @@ class PackSizeTests(TestCase):
         self.assertIn('750 ml bottle', content)
         self.assertIn('product-card-pack', content)
 
-    def test_fallback_when_pack_size_missing(self):
+    def test_no_pack_line_when_pack_size_missing(self):
         soft = Category.objects.create(
             name='Soft Drinks', slug='soft-drinks')
         make_product('Classic Cola', 'classic-cola', soft, price=45,
                      featured=True)
         content = self.client.get(HOME_URL).content.decode()
-        self.assertIn('Pack size not listed', content)
-        self.assertIn('product-card-pack-empty', content)
+        self.assertNotIn('Pack size not listed', content)
+        self.assertNotIn('product-card-pack-empty', content)
+        self.assertNotIn('product-card-pack', content)
 
 
 class BestSellerBadgeTests(HomepageBase):
@@ -477,11 +518,17 @@ class FaqJsonLdTests(HomepageBase):
                    for item in faq['mainEntity']}
         self.assertIn('zero gateway fees', by_name['How do I pay?'])
         self.assertNotIn('15 minutes', by_name['How do I pay?'])
-        self.assertIn('not published yet',
+        # Owner-stated delivery policies (Dec 2026): times and the
+        # Rs. 499 / Rs. 49 fee rule are his commitments.
+        self.assertIn('24–48 hours',
                       by_name['How long does delivery take?'])
-        for text in by_name.values():
-            self.assertNotIn('24–48 hours', text)
-            self.assertNotIn('₹499', text)
+        self.assertIn('3–5 business days for metro cities',
+                      by_name['How long does delivery take?'])
+        self.assertIn('₹499', by_name['How does delivery work?'])
+        self.assertIn('₹49 flat fee', by_name['How does delivery work?'])
+        self.assertIn(
+            'confirm they are 20 or older before browsing',
+            by_name['Do I need to be 20 or older?'])
 
 
 class FssaiTests(HomepageBase):
