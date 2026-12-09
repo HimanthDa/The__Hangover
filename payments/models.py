@@ -31,6 +31,8 @@ from django.utils import timezone
 
 PAYMENT_STATUSES = [
     ('pending', 'Pending'),
+    # Customer submitted a transaction reference; an admin must verify it.
+    ('submitted', 'Submitted'),
     ('processing', 'Processing'),
     ('paid', 'Paid'),
     ('failed', 'Failed'),
@@ -78,6 +80,11 @@ class Payment(models.Model):
     provider_payment_ref = models.CharField(max_length=200, blank=True)
     # Reference verified against the bank/provider statement.
     verified_reference = models.CharField(max_length=200, blank=True)
+    # Amount independently verified as received (must equal `amount`).
+    verified_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True)
+    # Who verified the payment (admin username, 'demo', or provider name).
+    verified_by = models.CharField(max_length=150, blank=True)
     # Transaction reference typed in by the customer after paying
     # (UPI UTR). Never trusted on its own; an admin must verify it.
     customer_reference = models.CharField(max_length=100, blank=True)
@@ -103,6 +110,10 @@ class Payment(models.Model):
 
     @property
     def is_expired(self):
+        # A submitted reference is evidence money may have moved, so a
+        # submitted payment never auto-expires: it waits for an admin
+        # to verify it or mark it failed. Only an untouched pending
+        # session (or a provider-side processing one) can expire.
         return (
             self.status in ('pending', 'processing')
             and self.expires_at is not None

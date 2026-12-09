@@ -21,7 +21,7 @@ from products.models import Product, Category
 from orders.models import Order
 from payments.models import Payment, Refund
 from cart.models import CartHistory
-from .models import CustomerProfile, SavedCard, SavedAddress
+from .models import CustomerProfile, SavedAddress
 from .forms import ProfileForm, SavedAddressForm
 
 User = get_user_model()

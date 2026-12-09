@@ -141,7 +141,7 @@ class PaymentFlowTests(TestCase):
         payment.refresh_from_db()
         self.assertEqual(payment.status, 'pending')
 
-    def test_submit_reference_moves_to_processing_not_paid(self):
+    def test_submit_reference_moves_to_submitted_not_paid(self):
         self._checkout(self.cola)
         payment = Payment.objects.get()
         response = self.client.post(
@@ -150,7 +150,7 @@ class PaymentFlowTests(TestCase):
         )
         payment.refresh_from_db()
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(payment.status, 'processing')
+        self.assertEqual(payment.status, 'submitted')
         self.assertEqual(payment.customer_reference, '123456789012')
         self.assertEqual(payment.order.status, 'awaiting_payment')
 
@@ -409,19 +409,26 @@ class DuplicateUtrTests(TestCase):
             brand='Test Cola Co', price=99, description='Cola',
         )
 
-    def test_same_utr_on_two_payments_is_flagged(self):
+    def test_same_utr_on_two_payments_is_rejected(self):
         _checkout(self.client, self.cola)
         first = Payment.objects.get()
-        request_manual_verification(first, 'UTR1234567890', actor='guest')
+        request_manual_verification(first, '123456789012', actor='guest')
+        first.refresh_from_db()
+        self.assertEqual(first.status, 'submitted')
         _add_to_cart(self.client, self.cola)
         self.client.post(reverse('orders:checkout'), _checkout_data())
         second = Payment.objects.exclude(pk=first.pk).get()
-        request_manual_verification(second, 'UTR1234567890', actor='guest')
+        with self.assertRaisesMessage(ValueError, 'already submitted'):
+            request_manual_verification(
+                second, '123456789012', actor='guest')
+        second.refresh_from_db()
+        self.assertEqual(second.status, 'pending')
+        self.assertEqual(second.customer_reference, '')
+        # The rejected attempt is still visible in the audit trail.
         flagged = PaymentEvent.objects.filter(
-            payment=second, new_status='processing',
+            payment=second, note__icontains='duplicate',
         ).first()
         self.assertIsNotNone(flagged)
-        self.assertIn('duplicate', flagged.note.lower())
 
 
 class FailedPaymentRetryTests(TestCase):

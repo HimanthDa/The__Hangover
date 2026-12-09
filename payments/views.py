@@ -74,6 +74,13 @@ def check_status(request, payment_uuid):
         )
     elif status == 'failed':
         messages.error(request, 'This payment failed. You can retry from your order.')
+    elif status == 'submitted':
+        messages.info(
+            request,
+            'Your transaction reference has been received and is waiting '
+            'for verification. We will confirm it once the reference has '
+            'been checked.',
+        )
     elif status == 'processing':
         messages.info(
             request,
@@ -93,7 +100,12 @@ def submit_reference(request, payment_uuid):
         return redirect('main:home')
     form = ManualVerificationForm(request.POST)
     if not form.is_valid():
-        messages.error(request, 'Enter your UPI transaction reference (UTR).')
+        errors = form.errors.get('customer_reference')
+        messages.error(
+            request,
+            errors[0] if errors else
+            'Enter your UPI transaction reference (UTR).',
+        )
         return redirect('payments:pay', payment_uuid=payment.uuid)
     try:
         changed = request_manual_verification(

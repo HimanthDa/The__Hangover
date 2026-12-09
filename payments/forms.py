@@ -4,7 +4,13 @@ from django import forms
 
 
 class ManualVerificationForm(forms.Form):
-    """Customer submits the UPI transaction reference (UTR) after paying."""
+    """Customer submits the UPI transaction reference (UTR) after paying.
+
+    A UPI transaction reference (UTR) is 12 digits. Whitespace is
+    removed before checking, so a reference copied with spaces still
+    works; anything that is not 12 digits is rejected with a clear
+    error instead of reaching verification.
+    """
 
     customer_reference = forms.CharField(
         max_length=100,
@@ -15,6 +21,19 @@ class ManualVerificationForm(forms.Form):
             'maxlength': '100',
         }),
     )
+
+    def clean_customer_reference(self):
+        reference = ''.join(
+            str(self.cleaned_data.get('customer_reference') or '').split())
+        if not reference:
+            raise forms.ValidationError(
+                'Enter your UPI transaction reference (UTR).')
+        if not reference.isdigit() or len(reference) != 12:
+            raise forms.ValidationError(
+                'Enter the 12-digit UTR from your UPI app. It is the '
+                'number shown next to the payment in your transaction '
+                'history.')
+        return reference
 
 
 class RefundRequestForm(forms.Form):

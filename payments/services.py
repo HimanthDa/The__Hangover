@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 DEMO_PROVIDER = 'demo'
 FINAL_STATUSES = {'paid', 'failed', 'expired', 'cancelled', 'refunded'}
-OPEN_STATUSES = {'pending', 'processing'}
+OPEN_STATUSES = {'pending', 'submitted', 'processing'}
 
 
 def is_demo_mode():
@@ -158,12 +158,17 @@ def _decrement_stock(order):
     return shortfalls
 
 
-def mark_payment_paid(payment, verified_reference, actor=''):
+def mark_payment_paid(payment, verified_reference, actor='',
+                      verified_amount=None):
     """Mark a payment paid after verification. Idempotent and atomic.
 
     Only call this with a reference verified against the provider or
-    the bank statement. Returns True when this call performed the
-    transition, False when the payment was already in a final state.
+    the bank statement. The verified amount is recorded (it must
+    equal the payment amount) and so is who verified it. Any other
+    open payment session for the same order is cancelled, so a late
+    verification can never leave the customer able to pay twice for
+    one order. Returns True when this call performed the transition,
+    False when the payment was already in a final state.
     """
     if not verified_reference:
         raise ValueError('A verified payment reference is required.')
@@ -171,12 +176,25 @@ def mark_payment_paid(payment, verified_reference, actor=''):
         locked = Payment.objects.select_for_update().get(pk=payment.pk)
         if locked.status in FINAL_STATUSES:
             return False
+        amount = (
+            Decimal(str(verified_amount))
+            if verified_amount is not None
+            else Decimal(str(locked.amount))
+        )
+        if amount != Decimal(str(locked.amount)):
+            raise ValueError(
+                f'Verified amount {amount} does not match '
+                f'payment amount {locked.amount}.'
+            )
         old = locked.status
         locked.status = 'paid'
         locked.verified_reference = verified_reference
+        locked.verified_amount = amount
+        locked.verified_by = (actor or '')[:150]
         locked.paid_at = timezone.now()
         locked.save(update_fields=[
-            'status', 'verified_reference', 'paid_at', 'updated_at',
+            'status', 'verified_reference', 'verified_amount',
+            'verified_by', 'paid_at', 'updated_at',
         ])
         PaymentAttempt.objects.create(
             payment=locked, attempt_no=_next_attempt_no(locked),
@@ -193,6 +211,18 @@ def mark_payment_paid(payment, verified_reference, actor=''):
             _log_event(locked, 'paid', 'paid', actor=actor,
                        note='Stock shortfall at confirmation: '
                             + '; '.join(shortfalls))
+        # Cancel any other open session for this order: the order is
+        # now confirmed, so no other session may collect money for it.
+        others = Payment.objects.filter(
+            order=order, status__in=OPEN_STATUSES,
+        ).exclude(pk=locked.pk)
+        for other in others:
+            other_old = other.status
+            other.status = 'cancelled'
+            other.save(update_fields=['status', 'updated_at'])
+            _log_event(other, other_old, 'cancelled', actor=actor,
+                       note='Cancelled: order confirmed through another '
+                            'payment session.')
     return True
 
 
@@ -218,51 +248,73 @@ def mark_payment_failed(payment, reason, actor=''):
 def request_manual_verification(payment, customer_reference, actor=''):
     """Customer says they paid and submits a UPI transaction reference.
 
-    This does NOT mark the payment paid. It moves it to 'processing'
+    This does NOT mark the payment paid. It moves it to 'submitted'
     so an admin can verify the reference against the bank statement.
-    If the same reference was already submitted on another payment,
-    that is flagged in the audit trail — a duplicate reference is a
-    sign of a mistake or of one payment being claimed twice.
+    Rejected up front: a reference already submitted for this payment
+    (repeated submission while verification is pending), and a
+    reference already submitted on another payment (one transaction
+    cannot pay for two orders). Rejections are logged in the audit
+    trail so duplicate attempts stay visible for reconciliation.
     """
     if not customer_reference or not customer_reference.strip():
         raise ValueError('A transaction reference is required.')
-    reference = customer_reference.strip()[:100]
-    with transaction.atomic():
-        locked = Payment.objects.select_for_update().get(pk=payment.pk)
-        if locked.status in FINAL_STATUSES:
-            return False
-        duplicate = (
-            Payment.objects.filter(customer_reference=reference)
-            .exclude(pk=locked.pk)
-            .values_list('provider_order_ref', flat=True)
-            .first()
-        )
-        old = locked.status
-        locked.status = 'processing'
-        locked.customer_reference = reference
-        locked.verification_requested_at = timezone.now()
-        locked.save(update_fields=[
-            'status', 'customer_reference', 'verification_requested_at',
-            'updated_at',
-        ])
-        note = f'Customer submitted reference {reference}.'
-        event_note = 'Manual verification requested.'
-        if duplicate:
-            note += f' Possible duplicate: also on {duplicate}.'
-            event_note = (
-                'Manual verification requested. Possible duplicate '
-                f'reference: also submitted on {duplicate}.'
+    reference = ''.join(customer_reference.split())[:100]
+    try:
+        with transaction.atomic():
+            locked = Payment.objects.select_for_update().get(pk=payment.pk)
+            if locked.status in FINAL_STATUSES:
+                return False
+            if locked.status in ('submitted', 'processing'):
+                raise ValueError(
+                    'A transaction reference has already been submitted '
+                    'for this payment and is being verified. Please wait '
+                    'for the result instead of submitting again.'
+                )
+            duplicate = (
+                Payment.objects.filter(customer_reference=reference)
+                .exclude(pk=locked.pk)
+                .values_list('provider_order_ref', flat=True)
+                .first()
             )
-            logger.warning(
-                'Duplicate UTR %s submitted on %s (also on %s)',
-                reference, locked.provider_order_ref, duplicate,
+            if duplicate:
+                logger.warning(
+                    'Duplicate UTR %s submitted on %s (also on %s)',
+                    reference, locked.provider_order_ref, duplicate,
+                )
+                raise ValueError(
+                    'Duplicate reference: this transaction reference was '
+                    'already submitted for another order. Check the '
+                    'reference in your UPI app — if the money was '
+                    'debited, contact support with your order number '
+                    'instead of submitting again.'
+                )
+            old = locked.status
+            locked.status = 'submitted'
+            locked.customer_reference = reference
+            locked.verification_requested_at = timezone.now()
+            locked.save(update_fields=[
+                'status', 'customer_reference', 'verification_requested_at',
+                'updated_at',
+            ])
+            PaymentAttempt.objects.create(
+                payment=locked, attempt_no=_next_attempt_no(locked),
+                status='submitted',
+                note=f'Customer submitted reference {reference}.'[:255],
             )
-        PaymentAttempt.objects.create(
-            payment=locked, attempt_no=_next_attempt_no(locked),
-            status='processing', note=note[:255],
+            _log_event(locked, old, 'submitted', actor=actor or 'customer',
+                       note='Manual verification requested.')
+    except ValueError as exc:
+        # The atomic block rolled back, so the rejection is logged
+        # here in its own transaction — otherwise the audit trail
+        # would lose the attempt entirely.
+        PaymentEvent.objects.create(
+            payment=payment,
+            old_status=payment.status or '',
+            new_status=payment.status or '',
+            actor=actor or 'customer',
+            note=str(exc)[:255],
         )
-        _log_event(locked, old, 'processing', actor=actor or 'customer',
-                   note=event_note[:255])
+        raise
     return True
 
 
@@ -293,7 +345,7 @@ def apply_provider_success(payment, provider_payment_ref, amount, currency,
         )
     return mark_payment_paid(
         payment, verified_reference=provider_payment_ref or '',
-        actor=actor,
+        actor=actor, verified_amount=amount,
     )
 
 

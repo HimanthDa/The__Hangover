@@ -35,6 +35,7 @@
           <div style="font-size: 3rem; color: #2e7d32;">✓</div>
           <h2 style="color: #2e7d32;">Payment verified</h2>
           <p style="color: #555;">Reference: <strong>{{ payment.verified_reference }}</strong></p>
+          <p style="color: #555;">Amount paid: ₹{{ payment.verified_amount|default:payment.amount }}{% if payment.paid_at %} · Verified on {{ payment.paid_at|date:"M d, Y H:i" }}{% endif %}</p>
           <p style="color: #555;">Your order #{{ order.id }} is confirmed.</p>
           <div style="margin-top: 1.5rem; display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
             <a href="{% url 'orders:receipt' order.id %}" class="btn btn-primary">View &amp; Print Receipt</a>
@@ -59,19 +60,30 @@
         {% endif %}
       {% elif payment.status == 'failed' %}
         <p style="color: #b3261e;">This payment failed{% if payment.failure_reason %}: {{ payment.failure_reason }}{% endif %}.</p>
-        <p style="color: #555;">You have not been charged for this attempt. You can start a new payment from your order — it will not charge you twice for the same order.</p>
+        <p style="color: #555;">If your payment fails, check the transaction status in your UPI application. If money has been debited or the transaction remains pending, do not attempt another payment until the original transaction has been reconciled. You can check your order status or contact customer support using your order number and transaction reference.</p>
         <p style="display: flex; gap: 1rem; flex-wrap: wrap;">
           <a href="{% url 'orders:confirmation' order.id %}" class="btn btn-primary">Try a New Payment</a>
           <a href="{% url 'orders:detail' order.id %}" class="btn btn-secondary">Back to Order</a>
         </p>
       {% elif payment.status == 'expired' %}
-        <p style="color: #555;">This payment session has expired. Start a new payment attempt from your order — your cart and order details are unchanged.</p>
+        <p style="color: #555;">This payment session has expired. Start a new payment attempt from your order — your cart and order details are unchanged. If money was debited from your account for the expired session, check the transaction status in your UPI app before paying again, and contact support with your order number and transaction reference.</p>
         <p style="display: flex; gap: 1rem; flex-wrap: wrap;">
           <a href="{% url 'orders:confirmation' order.id %}" class="btn btn-primary">Try a New Payment</a>
           <a href="{% url 'orders:detail' order.id %}" class="btn btn-secondary">Back to Order</a>
         </p>
+      {% elif payment.status == 'submitted' %}
+        <p><strong>Reference submitted — pending verification.</strong></p>
+        <p style="color: #555;">Order #{{ order.id }} · Transaction reference: <strong>{{ payment.customer_reference }}</strong></p>
+        <p style="color: #555;">We are checking this reference against our records. Do not pay again for this order until the status changes — if money was debited, a second payment would need to be reconciled and refunded by hand.</p>
+        <form method="post" action="{% url 'payments:check_status' payment.uuid %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-primary">Check Verification Status</button>
+        </form>
       {% elif payment.status == 'processing' %}
         <p>Your payment is being verified. We check the transaction reference you submitted against our records before confirming the order.</p>
+        {% if payment.customer_reference %}
+        <p style="color: #555;">Transaction reference: <strong>{{ payment.customer_reference }}</strong></p>
+        {% endif %}
         <p style="color: #555;">Do not pay again for this order until the status changes — a duplicate payment cannot be refunded automatically.</p>
         <form method="post" action="{% url 'payments:check_status' payment.uuid %}">
           {% csrf_token %}

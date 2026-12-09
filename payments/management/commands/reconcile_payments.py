@@ -31,14 +31,14 @@ class Command(BaseCommand):
             for status, _ in Payment._meta.get_field('status').choices
         }
         awaiting = Payment.objects.filter(
-            status='processing',
+            status__in=('submitted', 'processing'),
         ).values_list('provider_order_ref', flat=True)
         failed = Payment.objects.filter(
             status='failed',
         ).values_list('provider_order_ref', 'failure_reason')
         stuck_since = timezone.now() - timedelta(hours=24)
         stuck = Payment.objects.filter(
-            status='processing',
+            status__in=('submitted', 'processing'),
             verification_requested_at__lt=stuck_since,
         ).values_list('provider_order_ref', flat=True)
         refunds_open = Refund.objects.filter(
@@ -50,7 +50,8 @@ class Command(BaseCommand):
             self.stdout.write(f'  {status}: {count}')
         if awaiting:
             self.stdout.write(
-                'Payments awaiting manual verification (processing):'
+                'Payments awaiting manual verification '
+                '(submitted / processing):'
             )
             for ref in awaiting:
                 self.stdout.write(f'  - {ref}')

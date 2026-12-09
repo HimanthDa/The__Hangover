@@ -70,7 +70,8 @@ class PaymentAdmin(admin.ModelAdmin):
     # changing them by hand would bypass verification and the audit
     # trail. Use the actions below.
     readonly_fields = (
-        'uuid', 'provider_order_ref', 'verified_reference', 'amount',
+        'uuid', 'provider_order_ref', 'verified_reference',
+        'verified_amount', 'verified_by', 'amount',
         'currency', 'status', 'refunded_amount', 'created_at', 'paid_at',
         'updated_at',
     )
