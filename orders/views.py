@@ -217,8 +217,9 @@ def _delivery_preview(postal_code, country, subtotal):
     """(zone, fee, error, uncovered) for the checkout summary.
 
     uncovered is True when the customer gave an Indian PIN that no
-    active zone covers: the order still goes through with no delivery
-    fee, and the store confirms delivery afterwards.
+    active zone covers: the order is blocked at checkout and must
+    never reach payment. Only an explicitly configured free-delivery
+    zone charges zero.
     """
     zone, fee, error = delivery_for(postal_code, country, subtotal)
     uncovered = (
@@ -404,11 +405,20 @@ def checkout(request):
                 ))
 
         # A matching delivery zone can refuse this subtotal (below its
-        # minimum or above its maximum order). No zone at all is fine:
-        # the order goes through with no delivery fee, and the store
-        # confirms delivery afterwards.
+        # minimum or above its maximum order).
         if delivery_error:
             messages.error(request, delivery_error)
+            return render(request, 'orders/checkout.html', _checkout_context(
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
+            ))
+
+        # An Indian PIN no active zone covers is unserviceable: the
+        # order is blocked here, before any order or payment exists.
+        # Only an explicitly configured free-delivery zone charges
+        # zero — an uncovered PIN is never treated as free delivery.
+        if delivery_uncovered:
+            messages.error(
+                request, 'Delivery is currently unavailable for this PIN code.')
             return render(request, 'orders/checkout.html', _checkout_context(
                 items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
             ))
@@ -523,6 +533,21 @@ def checkout(request):
     ))
 
 
+def _order_delivery_blocked(order):
+    """True when the order's Indian PIN is no longer covered by any
+    active zone. Checked before a new payment session is created for
+    an existing order, so an unsupported address cannot reach payment
+    even if the order was placed before the zone changed.
+    """
+    if (order.country or '').upper() != 'INDIA':
+        return False
+    if not re.fullmatch(r'\d{6}', order.postal_code or ''):
+        return False
+    zone, _fee, _error = delivery_for(
+        order.postal_code, order.country, order.subtotal)
+    return zone is None
+
+
 def order_confirmation(request, order_id):
     """Legacy confirmation URL: send visitors to the payment page.
 
@@ -538,19 +563,28 @@ def order_confirmation(request, order_id):
         # Legacy order confirmed before payment verification existed.
         return redirect('orders:receipt', order_id=order.id)
     payment = order.payments.order_by('-created_at').first()
-    if payment is None:
-        payment = create_payment_for_order(order, request.user)
-    elif payment.status in ('failed', 'expired'):
-        # The old session is finished and cannot be reused. A retry
-        # starts a fresh payment session for the same order — this is
-        # what the "Try a New Payment" button relies on.
-        payment = create_payment_for_order(order, request.user)
-    elif payment.status in ('pending', 'processing'):
+    needs_new_session = (
+        payment is None
+        or payment.status in ('failed', 'expired', 'cancelled')
+    )
+    if payment is not None and payment.status in (
+            'pending', 'submitted', 'processing'):
         # The stored status may be stale: a payment whose time ran
         # out is expired even if nobody has visited its page yet.
         # Refresh it first, so a dead session is never handed back.
         if refresh_payment_status(payment) in ('failed', 'expired'):
-            payment = create_payment_for_order(order, request.user)
+            needs_new_session = True
+    if needs_new_session:
+        # Revalidate serviceability before a new payment session is
+        # created: an unsupported address must not reach payment.
+        if _order_delivery_blocked(order):
+            messages.error(
+                request,
+                'Delivery is currently unavailable for this PIN code. '
+                'Contact customer support for assistance.',
+            )
+            return redirect('orders:detail', order_id=order.id)
+        payment = create_payment_for_order(order, request.user)
     return redirect('payments:pay', payment_uuid=payment.uuid)
 
 

@@ -22,6 +22,15 @@ def _checkout(client, product):
     return the payment it created. The session that results is the
     one the site itself sets — writing to client.session directly
     does not work with the signed-cookie session backend."""
+    # Checkout is blocked for PINs no delivery zone covers, so the
+    # shared test helper makes sure a zone covers the test PIN. The
+    # zone charges no fee, so payment amounts stay equal to the
+    # product prices the tests assert.
+    from delivery.models import DeliveryZone
+    DeliveryZone.objects.get_or_create(
+        name='Test Zone',
+        defaults={'pin_prefixes': '141, 142', 'delivery_fee': 0},
+    )
     response = client.post(
         reverse('cart:add', args=[product.id]), {'quantity': '1'})
     assert response.status_code == 302, response.status_code

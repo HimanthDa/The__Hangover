@@ -72,3 +72,31 @@ class DeliveryZoneTests(TestCase):
         zone, fee, error = delivery_for('SW1A1AA', 'UNITED KINGDOM', Decimal('500'))
         self.assertIsNone(zone)
         self.assertEqual(fee, Decimal('0'))
+
+class DeliveryZoneValidationTests(TestCase):
+    """Second audit Phase 4: impossible zone configuration is
+    rejected before it can be saved."""
+
+    def test_negative_fee_rejected(self):
+        from django.core.exceptions import ValidationError
+        zone = DeliveryZone(
+            name='Bad', pin_prefixes='141', delivery_fee=Decimal('-10'))
+        with self.assertRaises(ValidationError):
+            zone.full_clean()
+
+    def test_min_above_max_rejected(self):
+        from django.core.exceptions import ValidationError
+        zone = DeliveryZone(
+            name='Bad', pin_prefixes='141', delivery_fee=Decimal('10'),
+            min_order_amount=Decimal('500'),
+            max_order_amount=Decimal('100'))
+        with self.assertRaises(ValidationError):
+            zone.full_clean()
+
+    def test_valid_zone_passes(self):
+        zone = DeliveryZone(
+            name='Good', city='Ludhiana', state='Punjab',
+            pin_prefixes='141', delivery_fee=Decimal('49'),
+            min_order_amount=Decimal('99'),
+            max_order_amount=Decimal('9999'))
+        zone.full_clean()

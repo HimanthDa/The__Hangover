@@ -237,6 +237,12 @@ class InventoryTests(TestCase):
             brand='Test Cola Co', price=99, description='Cola',
             stock_quantity=2,
         )
+        # Checkout is blocked for PINs no delivery zone covers.
+        from decimal import Decimal
+        from delivery.models import DeliveryZone
+        DeliveryZone.objects.create(
+            name='Ludhiana', pin_prefixes='141, 142',
+            delivery_fee=Decimal('49'))
 
     def _add(self, qty):
         return self.client.post(
@@ -351,4 +357,5 @@ class DetailPageTests(TestCase):
         response = self.client.get(
             reverse('products:detail', args=['test-cola'])
             + '?pin=110001')
-        self.assertContains(response, 'do not have a delivery zone')
+        self.assertContains(
+            response, 'Delivery is currently unavailable for this PIN code')

@@ -260,8 +260,7 @@ def product_detail(request, slug):
         .order_by('-featured', 'name')[:4])
     # Delivery check for a PIN the visitor typed in: the fee comes
     # from the delivery zones, never from the browser. A PIN no zone
-    # covers is not an error — the store confirms delivery after the
-    # order, as at checkout.
+    # covers is unserviceable: the order cannot be placed for it.
     pin = (request.GET.get('pin') or '').strip()
     delivery_info = None
     if pin:

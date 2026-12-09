@@ -127,6 +127,10 @@ class AccessibilityTests(TestCase):
     def test_payment_page_has_no_inline_grid(self):
         # The old inline "grid-template-columns: 1fr 340px" overrode
         # the stylesheet's 900px collapse and overflowed on phones.
+        # Checkout needs a delivery zone covering the PIN.
+        from delivery.models import DeliveryZone
+        DeliveryZone.objects.create(
+            name='Ludhiana', pin_prefixes='141, 142', delivery_fee=49)
         category = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
         product = Product.objects.create(
             category=category, name='Cola', slug='cola', brand='BrandX',
@@ -138,7 +142,7 @@ class AccessibilityTests(TestCase):
             'email': 'buyer@example.com', 'first_name': 'Test',
             'last_name': 'Buyer', 'address': 'Flat 1',
             'city': 'Ludhiana', 'state': 'Punjab',
-            'postal_code': '110001', 'country': 'INDIA',
+            'postal_code': '141001', 'country': 'INDIA',
             'checkout_key': self.client.session.get('checkout_key'),
         }
         response = self.client.post(reverse('orders:checkout'), data)

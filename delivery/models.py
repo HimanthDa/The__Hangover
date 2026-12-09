@@ -3,11 +3,13 @@
 A zone is a set of PIN code prefixes (e.g. 141, 142 for Ludhiana).
 No zones are seeded: the store owner creates them in the admin with
 the real areas, fees and thresholds. An order whose PIN matches no
-active zone is still accepted — delivery is then confirmed by the
-store after ordering, and no delivery fee is charged automatically.
+active zone is blocked at checkout — it must never reach payment.
+Only an explicitly configured free-delivery zone charges zero.
 """
+
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.db import models
 
 
@@ -15,6 +17,14 @@ class DeliveryZone(models.Model):
     """One deliverable area, defined by PIN prefixes."""
 
     name = models.CharField(max_length=100)
+    city = models.CharField(
+        max_length=100, blank=True,
+        help_text='Main city this zone covers, e.g. Ludhiana.',
+    )
+    state = models.CharField(
+        max_length=100, blank=True,
+        help_text='State this zone covers, e.g. Punjab.',
+    )
     pin_prefixes = models.CharField(
         max_length=255,
         help_text='Comma-separated PIN prefixes, e.g. 141, 142. '
@@ -47,6 +57,33 @@ class DeliveryZone(models.Model):
 
     def __str__(self):
         return f'{self.name} ({self.pin_prefixes})'
+
+    def clean(self):
+        """Reject impossible zone configuration before it is saved."""
+        if self.delivery_fee is not None and self.delivery_fee < 0:
+            raise ValidationError(
+                {'delivery_fee': 'Delivery fee cannot be negative.'})
+        if (self.free_delivery_threshold is not None
+                and self.free_delivery_threshold < 0):
+            raise ValidationError(
+                {'free_delivery_threshold':
+                 'Free-delivery threshold cannot be negative.'})
+        if (self.min_order_amount is not None
+                and self.min_order_amount < 0):
+            raise ValidationError(
+                {'min_order_amount':
+                 'Minimum order amount cannot be negative.'})
+        if (self.max_order_amount is not None
+                and self.max_order_amount < 0):
+            raise ValidationError(
+                {'max_order_amount':
+                 'Maximum order amount cannot be negative.'})
+        if (self.min_order_amount is not None
+                and self.max_order_amount is not None
+                and self.min_order_amount > self.max_order_amount):
+            raise ValidationError(
+                {'max_order_amount':
+                 'Maximum order amount cannot be below the minimum.'})
 
     def prefixes(self):
         return [p.strip() for p in self.pin_prefixes.split(',') if p.strip()]

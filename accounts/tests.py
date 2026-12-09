@@ -153,6 +153,10 @@ class CheckoutAddressTests(TestCase):
         self.prod = Product.objects.create(
             category=category, name='Cola', slug='cola', brand='BrandX',
             price=50, description='Soda')
+        # Checkout is blocked for PINs no delivery zone covers.
+        from delivery.models import DeliveryZone
+        DeliveryZone.objects.create(
+            name='Amritsar', pin_prefixes='143', delivery_fee=49)
         self.url = reverse('orders:checkout')
         self.valid = {
             'email': 'buyer@example.com',

@@ -76,3 +76,33 @@ class TemplateLeakTests(TestCase):
         self.assertIn('Cola', content)
         # Breadcrumbs render on the detail page.
         self.assertIn('breadcrumbs', content)
+
+
+class FaqWordingTests(TestCase):
+    """Second audit Phase 3.1: the failed-payment and delivery FAQ
+    answers must not promise what the store cannot guarantee."""
+
+    def test_failed_payment_faq_is_accurate(self):
+        response = self.client.get(reverse('main:home'))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn(
+            'What should I do if my payment fails or remains pending?',
+            content)
+        self.assertIn(
+            'do not attempt another payment until the original '
+            'transaction has been reconciled', content)
+        self.assertNotIn('You are not charged for a failed attempt',
+                         content)
+        self.assertNotIn('will not charge you twice', content)
+
+    def test_delivery_faq_is_accurate(self):
+        response = self.client.get(reverse('main:home'))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn(
+            'Enter your delivery PIN code to check whether delivery '
+            'is available', content)
+        self.assertNotIn(
+            'no delivery charge is added and the store confirms the '
+            'delivery details with you after ordering', content)

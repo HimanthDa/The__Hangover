@@ -39,6 +39,15 @@ def _add_to_cart(client, product):
 
 
 def _checkout(client, product, dob='2000-01-01'):
+    # Checkout is blocked for PINs no delivery zone covers, so the
+    # shared test helper makes sure a zone covers the test PIN. The
+    # zone charges no fee, so payment and refund amounts stay equal
+    # to the product prices the tests assert.
+    from delivery.models import DeliveryZone
+    DeliveryZone.objects.get_or_create(
+        name='Test Zone',
+        defaults={'pin_prefixes': '141, 142', 'delivery_fee': 0},
+    )
     _add_to_cart(client, product)
     return client.post(reverse('orders:checkout'), _checkout_data(dob))
 
@@ -65,6 +74,12 @@ class PaymentFlowTests(TestCase):
         self.assertEqual(response.status_code, 302)
 
     def _checkout(self, product, dob='2000-01-01'):
+        # Checkout is blocked for PINs no delivery zone covers.
+        from delivery.models import DeliveryZone
+        DeliveryZone.objects.get_or_create(
+            name='Test Zone',
+            defaults={'pin_prefixes': '141, 142', 'delivery_fee': 0},
+        )
         self._add_to_cart(product)
         return self.client.post(reverse('orders:checkout'), _checkout_data(dob))
 

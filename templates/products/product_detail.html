@@ -101,7 +101,7 @@
               {% if delivery_info.fee %}₹{{ delivery_info.fee|floatformat:0 }} delivery charge{% else %}free delivery{% endif %}.
               {% if delivery_info.zone.delivery_time_text %}Estimated: {{ delivery_info.zone.delivery_time_text }}.{% endif %}</p>
           {% else %}
-            <p>We do not have a delivery zone for PIN {{ delivery_info.pin }} yet — you can still order, and the store will confirm delivery with you afterwards.</p>
+            <p>Delivery is currently unavailable for this PIN code.</p>
           {% endif %}
         {% endif %}
         <p><a href="{% url 'policies:detail' slug='shipping-policy' %}">Shipping policy</a> · <a href="{% url 'policies:detail' slug='return-and-refund-policy' %}">Returns &amp; refunds</a></p>

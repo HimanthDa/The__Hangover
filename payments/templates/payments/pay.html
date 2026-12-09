@@ -65,6 +65,12 @@
           <a href="{% url 'orders:confirmation' order.id %}" class="btn btn-primary">Try a New Payment</a>
           <a href="{% url 'orders:detail' order.id %}" class="btn btn-secondary">Back to Order</a>
         </p>
+      {% elif payment.status == 'cancelled' %}
+        <p style="color: #555;">This payment session was cancelled — for example, because the order was confirmed through another payment session. Start a new payment from your order to try again.</p>
+        <p style="display: flex; gap: 1rem; flex-wrap: wrap;">
+          <a href="{% url 'orders:confirmation' order.id %}" class="btn btn-primary">Try a New Payment</a>
+          <a href="{% url 'orders:detail' order.id %}" class="btn btn-secondary">Back to Order</a>
+        </p>
       {% elif payment.status == 'expired' %}
         <p style="color: #555;">This payment session has expired. Start a new payment attempt from your order — your cart and order details are unchanged. If money was debited from your account for the expired session, check the transaction status in your UPI app before paying again, and contact support with your order number and transaction reference.</p>
         <p style="display: flex; gap: 1rem; flex-wrap: wrap;">

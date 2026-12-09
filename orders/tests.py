@@ -27,6 +27,16 @@ class CheckoutTests(TestCase):
             'phone': '9876543210',
             'save_address': 'on',
         }
+        # Checkout is blocked for PINs no delivery zone covers.
+        from decimal import Decimal
+        from delivery.models import DeliveryZone
+        self.zone = DeliveryZone.objects.create(
+            name='Ludhiana',
+            pin_prefixes='141, 142',
+            delivery_fee=Decimal('49'),
+            free_delivery_threshold=Decimal('500'),
+            min_order_amount=Decimal('99'),
+        )
 
     def _fill_cart(self):
         # Fill the cart through the real add-to-cart endpoint: writing
@@ -178,18 +188,36 @@ class CheckoutDeliveryTests(TestCase):
         self.assertEqual(order.delivery_zone, self.zone)
         self.assertEqual(order.total, Decimal('500'))
 
-    def test_uncovered_pin_has_no_fee(self):
+    def test_uncovered_pin_blocks_checkout(self):
+        # An Indian PIN no active zone covers must never reach
+        # payment: no order is created, and the customer is told
+        # delivery is unavailable for that PIN.
         self._fill_cart(quantity=2)
         data = dict(
             self.valid, postal_code='110001', city='New Delhi',
             checkout_key=self._get_checkout_key(),
         )
         response = self.client.post(self.url, data)
-        self.assertEqual(response.status_code, 302)
-        order = Order.objects.get()
-        self.assertEqual(order.delivery_fee, Decimal('0'))
-        self.assertIsNone(order.delivery_zone)
-        self.assertEqual(order.total, Decimal('100'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Order.objects.count(), 0)
+        content = response.content.decode()
+        self.assertIn(
+            'Delivery is currently unavailable for this PIN code', content)
+        self.assertIn('Change PIN Code', content)
+        self.assertIn('Return to Cart', content)
+        self.assertIn('Contact Support', content)
+
+    def test_inactive_zone_blocks_checkout(self):
+        self.zone.is_active = False
+        self.zone.save()
+        self._fill_cart(quantity=2)
+        data = dict(self.valid, checkout_key=self._get_checkout_key())
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertIn(
+            'Delivery is currently unavailable for this PIN code',
+            response.content.decode())
 
     def test_below_zone_minimum_is_rejected(self):
         # 1 x 50 = 50 subtotal, below the zone minimum of 99.
@@ -215,3 +243,67 @@ class CheckoutDeliveryTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Delivery (Ludhiana)')
         self.assertContains(response, '149')
+
+
+class ConfirmationDeliveryTests(TestCase):
+    """Revalidation before a new payment session is created: an
+    order whose PIN is no longer covered must not reach payment,
+    even through the retry link."""
+
+    def setUp(self):
+        self.client = Client()
+        category = Category.objects.create(
+            name='Soft Drinks', slug='soft-drinks')
+        self.prod = Product.objects.create(
+            category=category, name='Cola', slug='cola', brand='BrandX',
+            price=50, description='Soda',
+        )
+        from delivery.models import DeliveryZone
+        self.zone = DeliveryZone.objects.create(
+            name='Ludhiana', pin_prefixes='141, 142', delivery_fee=49)
+
+    def _checkout(self):
+        self.client.post(
+            reverse('cart:add', args=[self.prod.id]), {'quantity': '2'})
+        self.client.get(reverse('orders:checkout'))
+        response = self.client.post(reverse('orders:checkout'), {
+            'email': 'buyer@example.com', 'first_name': 'Test',
+            'last_name': 'Buyer', 'address': 'Flat 1',
+            'city': 'Ludhiana', 'state': 'Punjab',
+            'postal_code': '141001', 'country': 'INDIA',
+            'phone': '9876543210',
+            'date_of_birth': '2000-01-01',
+            'checkout_key': self.client.session.get('checkout_key'),
+        })
+        self.assertEqual(response.status_code, 302)
+        return Order.objects.get()
+
+    def test_retry_blocked_when_pin_no_longer_covered(self):
+        order = self._checkout()
+        from payments.models import Payment
+        payment = Payment.objects.get(order=order)
+        payment.status = 'failed'
+        payment.save(update_fields=['status'])
+        # The zone stops covering the PIN after the order was placed.
+        order.postal_code = '110001'
+        order.city = 'New Delhi'
+        order.save(update_fields=['postal_code', 'city'])
+        response = self.client.get(
+            reverse('orders:confirmation', args=[order.id]))
+        self.assertRedirects(
+            response, reverse('orders:detail', args=[order.id]))
+        self.assertEqual(
+            Payment.objects.filter(order=order).count(), 1)
+
+    def test_retry_allowed_when_pin_covered(self):
+        order = self._checkout()
+        from payments.models import Payment
+        payment = Payment.objects.get(order=order)
+        payment.status = 'failed'
+        payment.save(update_fields=['status'])
+        response = self.client.get(
+            reverse('orders:confirmation', args=[order.id]))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/payments/pay/', response.url)
+        self.assertEqual(
+            Payment.objects.filter(order=order).count(), 2)
