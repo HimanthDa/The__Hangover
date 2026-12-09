@@ -90,6 +90,14 @@ def create_payment_for_order(order, user=None):
 
     Idempotent: if the order already has an open, unexpired payment,
     that payment is returned instead of creating a duplicate.
+
+    Phase 1 note: this deliberately does NOT refuse restricted
+    (demo-only) orders. New restricted orders cannot exist — checkout
+    rejects any cart holding a restricted product before an order is
+    created — but already-created wine orders (placed before Phase 1)
+    must keep their demo payment sessions working, including a fresh
+    session when an old one expired. Refusing here would break those
+    legacy orders and their demo payment pages.
     """
     existing = (
         Payment.objects.filter(order=order, status__in=OPEN_STATUSES)

@@ -23,7 +23,16 @@
         {% if product.alcohol_percentage %} · {{ product.alcohol_percentage }}% ABV{% endif %}
         {% if product.sku %} · SKU {{ product.sku }}{% endif %}
       </p>
-      <p class="product-detail-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.package_display %} · {{ product.package_display }}{% endif %}</p>
+      <p class="product-detail-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.package_display %} · {{ product.package_display }}{% endif %}{% if product.is_restricted %} <span class="demo-price-note">Illustrative price — demo only, not a commercial offer</span>{% endif %}</p>
+      {% if product.is_restricted %}
+      <div class="demo-banner demo-notice" role="note">
+        <strong>Demo Only — this wine can’t be purchased.</strong>
+        It is shown for browsing only while the store is not licensed
+        to sell wine, and it can’t be paid for with real money. The
+        price above is illustrative, not a commercial offer. Soft
+        drinks, tea and coffee can be ordered normally.
+      </div>
+      {% endif %}
       {% if product.is_available %}
         {% if product.is_low_stock %}
           <p class="product-detail-stock" style="color: var(--color-error);">Only {{ product.stock_quantity }} left in stock</p>
@@ -35,7 +44,9 @@
       {% endif %}
       <p>{{ product.description }}</p>
 
-      {% if product.is_available %}
+      {% comment %}Phase 1: demo-only (restricted) products have no
+      Add to Cart — the notice above explains why.{% endcomment %}
+      {% if product.is_available and not product.is_restricted %}
       <div class="product-detail-add">
         <form action="{% url 'cart:add' product.id %}" method="post" style="display:flex;align-items:center;gap:0.75rem;">
           {% csrf_token %}

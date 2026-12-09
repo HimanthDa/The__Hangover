@@ -222,8 +222,13 @@ class PaymentFlowTests(TestCase):
         self.assertNotContains(response, alice_payment.provider_order_ref)
 
     def test_underage_wine_checkout_still_blocked(self):
+        # Phase 1: a wine cannot even enter the cart, so checkout is
+        # never reached — for an underage date of birth or any other.
+        # The cart add is refused, the empty cart sends checkout back
+        # to the cart page, and no order or payment is created.
         response = self._checkout(self.wine, dob='2010-01-01')
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse('cart:cart'))
         self.assertEqual(Order.objects.count(), 0)
         self.assertFalse(Payment.objects.exists())
 
@@ -552,3 +557,70 @@ class ReconcileCommandTests(TestCase):
         text = out.getvalue()
         self.assertIn('Failed payments', text)
         self.assertIn('Refunds awaiting review', text)
+
+
+class LegacyWineOrderPaymentTests(TestCase):
+    """Phase 1: an order placed before wines became demo-only keeps
+    working — its payment page still renders the demo payment, and a
+    fresh demo session can still be created for it when the old one
+    has expired. Nothing here creates a NEW wine order."""
+
+    def setUp(self):
+        self.client = Client()
+        self.cat_wine = Category.objects.create(name='Wines', slug='wines')
+        self.wine = Product.objects.create(
+            category=self.cat_wine, name='Test Red', slug='test-red',
+            brand='Test Vineyard', price=999, description='Red wine',
+            alcohol_percentage=13.0, is_restricted=True,
+        )
+        from datetime import timedelta
+        from django.utils import timezone
+        from orders.models import OrderItem
+        from payments.services import create_payment_for_order
+        self.order = Order.objects.create(
+            first_name='Test', last_name='Buyer',
+            email='buyer@example.com', phone='9876543210',
+            address='1 Test Street', city='Ludhiana', state='Punjab',
+            country='INDIA', postal_code='141001',
+            subtotal=Decimal('999'), delivery_fee=0,
+            total=Decimal('999'), status='awaiting_payment')
+        OrderItem.objects.create(
+            order=self.order, product=self.wine,
+            product_name='Test Red', quantity=1, price=Decimal('999'))
+        # The legacy order's existing demo payment, as checkout
+        # would have created it before Phase 1.
+        self.payment = Payment.objects.create(
+            order=self.order, amount=Decimal('999'), currency='INR',
+            method='demo', provider='demo',
+            provider_order_ref='THG-20261209-000001',
+            status='pending',
+            expires_at=timezone.now() + timedelta(minutes=30))
+        session = self.client.session
+        session['my_order_ids'] = [self.order.id]
+        session.save()
+        # Signed-cookie sessions: the client's cookie must be
+        # updated to the new signed key, or the next request sees
+        # an empty session and the guest cannot view the order.
+        from django.conf import settings
+        self.client.cookies[settings.SESSION_COOKIE_NAME] = (
+            session.session_key)
+
+    def test_legacy_wine_order_payment_page_renders_demo(self):
+        response = self.client.get(
+            reverse('payments:pay', args=[self.payment.uuid]))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn('Demo QR', content)
+        self.assertIn('Simulate successful payment', content)
+        self.assertIn('Test Red', content)
+
+    def test_legacy_wine_order_can_get_a_fresh_demo_session(self):
+        from payments.services import create_payment_for_order
+        self.payment.status = 'failed'
+        self.payment.save()
+        fresh = create_payment_for_order(self.order)
+        self.assertEqual(fresh.status, 'pending')
+        self.assertEqual(fresh.method, 'demo')
+        response = self.client.get(
+            reverse('payments:pay', args=[fresh.uuid]))
+        self.assertEqual(response.status_code, 200)

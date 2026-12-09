@@ -257,7 +257,13 @@
             (data.suggestions || []).forEach(function (s) {
               var option = document.createElement('option');
               option.value = s.name;
-              option.label = s.brand;
+              // Phase 1: a demo-only (restricted) suggestion is
+              // labelled in the dropdown, so a wine never looks
+              // buyable. The value stays the plain name, so picking
+              // it still searches normally.
+              option.label = s.is_restricted
+                ? s.brand + ' — Demo Only'
+                : s.brand;
               datalist.appendChild(option);
             });
           })

@@ -12,6 +12,15 @@ from products.models import Product
 
 CART_SESSION_KEY = 'cart'
 
+# Phase 1 (demo-wine separation): wines are demo-only and can never
+# be bought with real money. Restricted products (is_restricted) must
+# never enter a new cart, checkout or payment session. The message is
+# shared so every rejection tells the customer the same thing.
+DEMO_ONLY_MESSAGE = (
+    'Wines are demo-only and can’t be purchased — please remove them '
+    'from your cart to check out.'
+)
+
 
 def get_cart(request):
     """Return the cart dict from session."""
@@ -42,14 +51,23 @@ def add_to_cart(request, product_id, quantity=1):
     """Add or update quantity for a product in cart.
 
     Refuses products that cannot be bought (inactive, out of stock,
-    or counted stock at zero) and never lets the cart hold more than
-    the counted stock. Returns True when at least one unit was added.
+    counted stock at zero — and, since Phase 1, restricted/demo-only
+    products, which can never be purchased) and never lets the cart
+    hold more than the counted stock. Returns True when at least one
+    unit was added.
     """
     try:
         product = Product.objects.get(pk=product_id)
     except Product.DoesNotExist:
         return False
     if not product.is_available:
+        return False
+    # Phase 1: demo-only (restricted) products never enter a cart.
+    # This is the backstop for every caller — cart_add, history
+    # re-add, reorder — so a direct POST cannot bypass the views.
+    # Carts that already hold a wine (from before Phase 1) are dealt
+    # with by cart_update / checkout, which remove or refuse them.
+    if product.is_restricted:
         return False
     cart = get_cart(request)
     pid = str(product.id)

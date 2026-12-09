@@ -221,6 +221,10 @@ def product_autocomplete(request):
         picked += list(contains.order_by('name')[:8 - len(picked)])
     return JsonResponse({'suggestions': [
         {'name': p.name, 'brand': p.brand,
+         # Phase 1: the shop front marks demo-only (restricted)
+         # products in the dropdown, so a wine suggestion never looks
+         # like something that can be bought.
+         'is_restricted': p.is_restricted,
          'url': reverse('products:detail', args=[p.slug])}
         for p in picked
     ]})

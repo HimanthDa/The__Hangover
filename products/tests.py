@@ -105,3 +105,84 @@ class RestrictedFlagTests(TestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, 302)
         self.assertIn('verify=1', response.url)
+
+
+class DemoWineDisplayTests(TestCase):
+    """Phase 1: a demo-only (restricted) product is labelled as such
+    everywhere it appears, its price is illustrative, and it never
+    offers an Add to Cart — while a normal product is untouched."""
+
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cat_wine = Category.objects.create(name='Wines', slug='wines')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Cola', slug='cola',
+            brand='BrandX', price=50, description='Soda',
+        )
+        self.wine = Product.objects.create(
+            category=self.cat_wine, name='Cabernet', slug='cabernet',
+            brand='BrandZ', price=500, description='Wine',
+            alcohol_percentage=13.5, is_restricted=True,
+        )
+
+    def _verify_age(self):
+        self.client.post(reverse('main:age_verify'),
+                         {'date_of_birth': '2000-01-01'})
+
+    def test_wine_card_shows_demo_only_and_no_add_to_cart(self):
+        self._verify_age()
+        url = reverse('products:list_by_category',
+                      kwargs={'category_slug': 'wines'})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Demo Only')
+        self.assertContains(response, 'Illustrative price')
+        self.assertContains(response, 'View Details')
+        self.assertNotContains(response, 'Add to Cart')
+
+    def test_search_results_show_demo_only_for_wine(self):
+        # Category-less search used to leak working Add to Cart
+        # buttons for wines to unverified visitors.
+        url = reverse('products:list') + '?q=Cabernet'
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Cabernet')
+        self.assertContains(response, 'Demo Only')
+        self.assertContains(response, 'Illustrative price')
+        self.assertNotContains(response, 'Add to Cart')
+
+    def test_wine_detail_has_demo_notice_and_no_add_to_cart(self):
+        self._verify_age()
+        url = reverse('products:detail', kwargs={'slug': 'cabernet'})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Cabernet')
+        self.assertContains(response, 'Wine')  # description kept
+        self.assertContains(response, 'Demo Only')
+        self.assertContains(response, 'Illustrative price')
+        self.assertContains(response, 'can’t be purchased')
+        self.assertNotContains(response, 'Add to Cart')
+
+    def test_non_restricted_card_still_has_add_to_cart(self):
+        url = reverse('products:list_by_category',
+                      kwargs={'category_slug': 'soft-drinks'})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Add to Cart')
+        self.assertNotContains(response, 'Demo Only')
+
+    def test_autocomplete_flags_restricted_products(self):
+        response = self.client.get(
+            reverse('products:autocomplete') + '?q=Cab')
+        self.assertEqual(response.status_code, 200)
+        suggestions = response.json()['suggestions']
+        wine = [s for s in suggestions if s['name'] == 'Cabernet']
+        self.assertEqual(len(wine), 1)
+        self.assertTrue(wine[0]['is_restricted'])
+        response = self.client.get(
+            reverse('products:autocomplete') + '?q=Col')
+        suggestions = response.json()['suggestions']
+        cola = [s for s in suggestions if s['name'] == 'Cola']
+        self.assertEqual(len(cola), 1)
+        self.assertFalse(cola[0]['is_restricted'])

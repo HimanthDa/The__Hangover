@@ -19,14 +19,24 @@ so the full text stays in the page.
       <p class="product-card-brand">{{ product.brand }}</p>
       <p class="product-card-desc">{{ product.description }}</p>
     </a>
-    <p class="product-card-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.package_display %} · {{ product.package_display }}{% endif %}</p>
+    <p class="product-card-price">
+      ₹{{ product.price|floatformat:0|intcomma }}{% if product.package_display %} · {{ product.package_display }}{% endif %}
+      {% if product.is_restricted %}<span class="demo-price-note">Illustrative price — demo only, not a commercial offer</span>{% endif %}
+    </p>
+    {% if product.is_restricted %}
+      <p class="demo-badge">Demo Only</p>
+    {% endif %}
     {% if product.is_low_stock %}
       <p class="product-card-stock product-card-stock-low">Only {{ product.stock_quantity }} left</p>
     {% elif not product.is_available %}
       <p class="product-card-stock product-card-stock-out">Out of stock</p>
     {% endif %}
     <div class="product-card-actions">
-      {% if product.is_available %}
+      {% comment %}Phase 1: demo-only (restricted) products are shown
+      for browsing only — no Add to Cart anywhere they appear. View
+      Details is the only action, so the card can never put a wine
+      into a cart.{% endcomment %}
+      {% if product.is_available and not product.is_restricted %}
       <form action="{% url 'cart:add' product.id %}" method="post" class="product-card-form">
         {% csrf_token %}
         <input type="hidden" name="quantity" value="1">

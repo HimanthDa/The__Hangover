@@ -185,3 +185,88 @@ class CartRepricingTests(TestCase):
         stored = self.client.session['cart'][str(self.product.pk)]
         self.assertEqual(stored['price'], '50.00')
         self.assertEqual(stored['quantity'], 2)
+
+
+def make_wine(name='Cabernet', slug='cabernet', price=500):
+    category, _ = Category.objects.get_or_create(
+        name='Wines', slug='wines')
+    return Product.objects.create(
+        name=name, slug=slug, category=category, price=price,
+        is_restricted=True)
+
+
+class DemoWineCartTests(TestCase):
+    """Phase 1: demo-only (restricted) products can never enter a
+    cart through any POST, and a wine left in a cart from before
+    Phase 1 is labelled and cannot be kept or checked out."""
+
+    def setUp(self):
+        self.wine = make_wine()
+        self.cola = make_product()
+
+    def _cart(self):
+        return self.client.session.get('cart', {})
+
+    def _seed_cart(self, product, quantity=1):
+        # A cart as it would look if the wine had been added before
+        # Phase 1 made wines demo-only.
+        # Sessions here are signed cookies, so saving the session is
+        # not enough: the client's cookie must be updated to the new
+        # signed session key, or the next request starts from an
+        # empty cart.
+        from django.conf import settings
+        session = self.client.session
+        session['cart'] = {str(product.pk): {
+            'quantity': quantity, 'price': str(product.price),
+            'name': product.name, 'image_url': '',
+        }}
+        session.save()
+        self.client.cookies[settings.SESSION_COOKIE_NAME] = (
+            session.session_key)
+
+    def test_direct_post_add_of_wine_is_rejected(self):
+        response = self.client.post(
+            reverse('cart:add', args=[self.wine.pk]),
+            {'quantity': '1', 'next': '/'}, follow=True)
+        self.assertNotIn(str(self.wine.pk), self._cart())
+        self.assertContains(response, 'is demo-only')
+
+    def test_direct_post_add_of_non_wine_still_works(self):
+        self.client.post(
+            reverse('cart:add', args=[self.cola.pk]), {'quantity': '1'})
+        self.assertEqual(self._cart()[str(self.cola.pk)]['quantity'], 1)
+
+    def test_update_quantity_of_legacy_wine_removes_it(self):
+        self._seed_cart(self.wine, quantity=2)
+        response = self.client.post(
+            reverse('cart:update', args=[self.wine.pk]),
+            {'quantity': '3'}, follow=True)
+        self.assertNotIn(str(self.wine.pk), self._cart())
+        self.assertContains(response, 'please remove them')
+
+    def test_update_quantity_zero_still_removes_legacy_wine(self):
+        self._seed_cart(self.wine, quantity=1)
+        self.client.post(
+            reverse('cart:update', args=[self.wine.pk]),
+            {'quantity': '0'})
+        self.assertNotIn(str(self.wine.pk), self._cart())
+
+    def test_cart_history_readd_of_wine_is_rejected(self):
+        user = get_user_model().objects.create_user(
+            username='buyer', email='buyer@example.com',
+            password='<redacted>')
+        self.client.login(username='buyer', password='<redacted>')
+        entry = CartHistory.objects.create(
+            user=user, product=self.wine, quantity=1, price=500)
+        response = self.client.post(
+            reverse('cart:history_readd', args=[entry.pk]), follow=True)
+        self.assertNotIn(str(self.wine.pk), self._cart())
+        self.assertContains(response, 'is demo-only')
+
+    def test_cart_page_labels_legacy_wine_line(self):
+        self._seed_cart(self.wine, quantity=1)
+        response = self.client.get(reverse('cart:cart'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Cabernet')
+        self.assertContains(response, 'Demo Only')
+        self.assertContains(response, 'Please remove them')

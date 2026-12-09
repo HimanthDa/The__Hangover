@@ -30,7 +30,9 @@ from django.views.decorators.http import require_http_methods, require_POST
 from django.contrib.auth.decorators import login_required
 from django.utils.dateparse import parse_date
 from .models import Order, OrderItem
-from cart.utils import get_cart_items, save_cart, add_to_cart
+from cart.utils import (
+    DEMO_ONLY_MESSAGE, get_cart_items, save_cart, add_to_cart,
+)
 from accounts.models import CustomerProfile, calculate_age
 from delivery.services import delivery_for
 from django.template.loader import render_to_string
@@ -308,6 +310,17 @@ def checkout(request):
     total = subtotal
     contains_restricted = _cart_contains_restricted(items)
     minimum_age = getattr(settings, 'MINIMUM_AGE', 20)
+
+    # Phase 1: a cart holding any restricted (demo-only) product —
+    # wine-only or mixed — cannot proceed to checkout at all, on GET
+    # or POST. No order and no payment session is created for it.
+    # This is the gate that keeps demo wines out of real checkout:
+    # the old "demo note" wording that used to paper over mixed carts
+    # is gone with it. The age check below stays as defence in depth
+    # for any cart that ever reaches it again.
+    if contains_restricted:
+        messages.error(request, DEMO_ONLY_MESSAGE)
+        return redirect('cart:cart')
 
     # Idempotency key: one fresh UUID per checkout attempt. The form
     # carries it; a repeat POST with the same key (refresh / double
@@ -721,7 +734,14 @@ def add_order_to_cart(request, order_id):
 
     added_count = 0
     skipped_count = 0
+    skipped_demo_count = 0
     for item in order.items.all():
+        # Phase 1: demo-only products are never re-added from an old
+        # order — a past wine order stays viewable, but its wines
+        # cannot come back into a new cart.
+        if item.product and item.product.is_restricted:
+            skipped_demo_count += item.quantity
+            continue
         if item.product and item.product.in_stock:
             if add_to_cart(request, item.product.id, item.quantity):
                 added_count += item.quantity
@@ -733,6 +753,11 @@ def add_order_to_cart(request, order_id):
 
     if added_count:
         messages.success(request, f'Added {added_count} item(s) from order #{order.id} to your cart.')
+    if skipped_demo_count:
+        messages.warning(
+            request,
+            f'{skipped_demo_count} wine item(s) from that order are '
+            'demo-only and can’t be purchased.')
     if skipped_count:
         messages.warning(request, f'{skipped_count} item(s) from that order are no longer available.')
     if not added_count and not skipped_count:

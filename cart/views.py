@@ -12,6 +12,7 @@ from products.models import Product
 from accounts.models import CustomerProfile
 from .models import CartHistory
 from .utils import (
+    DEMO_ONLY_MESSAGE,
     get_cart_items, add_to_cart, update_cart_item, remove_from_cart,
     clamp_to_stock, get_cart,
 )
@@ -34,10 +35,19 @@ def cart_view(request):
     recommended_products = Product.objects.filter(
         is_active=True, in_stock=True,
     ).select_related('category').order_by('-featured', 'name')[:4]
+    # Phase 1: a cart that still holds a wine (added before wines
+    # became demo-only) cannot check out — the page warns the
+    # customer to remove it instead of letting checkout refuse
+    # silently at the last step.
+    cart_has_restricted = any(
+        getattr(item['product'], 'is_restricted', False)
+        for item in items
+    )
     return render(request, 'cart/cart.html', {
         'cart_items': items,
         'subtotal': subtotal,
         'recommended_products': recommended_products,
+        'cart_has_restricted': cart_has_restricted,
     })
 
 
@@ -55,6 +65,20 @@ def cart_add(request, product_id):
         quantity = max_quantity
         messages.warning(request, f'You can add at most {max_quantity} of one item at a time.')
     product = get_object_or_404(Product, pk=product_id)
+
+    # Redirect back to referrer or product detail
+    next_url = request.POST.get('next') or request.META.get('HTTP_REFERER') or 'main:home'
+    if not (next_url and next_url.startswith('/')):
+        next_url = 'main:home'
+
+    # Phase 1: demo-only (restricted) products can never be added to
+    # a cart. add_to_cart refuses them too, but the customer gets a
+    # clear reason here instead of a misleading "out of stock".
+    if product.is_restricted:
+        messages.error(
+            request,
+            f'{product.name} is demo-only and can’t be purchased.')
+        return redirect(next_url)
 
     # Stock limit: never add more than the counted stock on hand.
     # add_to_cart enforces the same limit as a backstop; the warning
@@ -76,11 +100,7 @@ def cart_add(request, product_id):
             messages.success(request, 'Item added to cart.')
     else:
         messages.error(request, 'Product not found or out of stock.')
-    # Redirect back to referrer or product detail
-    next_url = request.POST.get('next') or request.META.get('HTTP_REFERER') or 'main:home'
-    if next_url and next_url.startswith('/'):
-        return redirect(next_url)
-    return redirect('main:home')
+    return redirect(next_url)
 
 
 @require_POST
@@ -96,6 +116,15 @@ def cart_update(request, product_id):
         messages.warning(request, f'You can add at most {max_quantity} of one item at a time.')
     # Stock limit: the cart can never hold more than is on hand.
     product = Product.objects.filter(pk=product_id).first()
+    # Phase 1: a restricted product already sitting in the cart (from
+    # before wines became demo-only) cannot be kept or increased —
+    # raising its quantity is refused and the line is removed, so the
+    # cart can reach a check-out-able state. Setting quantity 0 is a
+    # removal and is always allowed.
+    if product is not None and product.is_restricted and quantity > 0:
+        remove_from_cart(request, product_id)
+        messages.error(request, DEMO_ONLY_MESSAGE)
+        return redirect('cart:cart')
     if product is not None and quantity > 0:
         limit = clamp_to_stock(product, quantity)
         if limit is not None and quantity > limit:
@@ -134,6 +163,14 @@ def cart_history_view(request):
 def cart_history_readd(request, history_id):
     """Re-add an item from cart history back into current active cart."""
     item = get_object_or_404(CartHistory, id=history_id, user=request.user)
+
+    # Phase 1: a demo-only product can never be re-added, even from
+    # the customer's own history.
+    if item.product and item.product.is_restricted:
+        messages.error(
+            request,
+            f'{item.product.name} is demo-only and can’t be purchased.')
+        return redirect('cart:cart')
 
     if item.product and item.product.is_available:
         add_to_cart(request, item.product.id, item.quantity)

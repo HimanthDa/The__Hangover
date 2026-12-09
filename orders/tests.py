@@ -485,3 +485,125 @@ class CheckoutRepricingTests(TestCase):
         self.assertEqual(order.total, Decimal('149'))
         payment = Payment.objects.get(order=order)
         self.assertEqual(payment.amount, Decimal('149'))
+
+
+class DemoWineCheckoutTests(TestCase):
+    """Phase 1: no order and no payment session can ever be created
+    from a cart holding a restricted (demo-only) product — wine-only
+    or mixed, adult or underage. The customer is sent back to the
+    cart and told to remove the wines."""
+
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(
+            name='Soft Drinks', slug='soft-drinks')
+        self.cat_wine = Category.objects.create(
+            name='Wines', slug='wines')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Cola', slug='cola',
+            brand='BrandX', price=50, description='Soda')
+        self.wine = Product.objects.create(
+            category=self.cat_wine, name='Cabernet', slug='cabernet',
+            brand='BrandZ', price=500, description='Wine',
+            alcohol_percentage=13.5, is_restricted=True)
+        self.url = reverse('orders:checkout')
+        self.valid = {
+            'email': 'buyer@example.com',
+            'first_name': 'Test',
+            'last_name': 'Buyer',
+            'address': 'Flat 1, Sunrise Apartments',
+            'address_line2': 'MG Road',
+            'landmark': 'Near post office',
+            'city': 'Ludhiana',
+            'state': 'Punjab',
+            'postal_code': '141001',
+            'country': 'INDIA',
+            'phone': '9876543210',
+            'save_address': 'on',
+        }
+
+    def _seed_cart(self, *products):
+        # A cart as it would look if the wine had been added before
+        # Phase 1 made wines demo-only (cart_add refuses them now).
+        # Sessions here are signed cookies, so saving the session is
+        # not enough: the client's cookie must be updated to the new
+        # signed session key, or the next request starts from an
+        # empty cart.
+        from django.conf import settings
+        session = self.client.session
+        session['cart'] = {str(p.pk): {
+            'quantity': 1, 'price': str(p.price),
+            'name': p.name, 'image_url': '',
+        } for p in products}
+        session.save()
+        self.client.cookies[settings.SESSION_COOKIE_NAME] = (
+            session.session_key)
+
+    def _get_checkout_key(self):
+        self.client.get(self.url)
+        return self.client.session.get('checkout_key')
+
+    def _post_checkout(self, dob='2000-01-01'):
+        # No checkout key exists for a wine cart: the checkout page
+        # redirects to the cart before issuing one. An empty key is
+        # fine — the duplicate-submission check skips empty keys.
+        data = dict(self.valid,
+                    checkout_key=self._get_checkout_key() or '',
+                    date_of_birth=dob)
+        return self.client.post(self.url, data, follow=True)
+
+    def test_wine_only_cart_is_rejected(self):
+        self._seed_cart(self.wine)
+        response = self._post_checkout()
+        self.assertRedirects(response, reverse('cart:cart'))
+        self.assertContains(response, 'demo-only')
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertFalse(Payment.objects.exists())
+
+    def test_mixed_cart_is_rejected(self):
+        self._seed_cart(self.cola, self.wine)
+        response = self._post_checkout()
+        self.assertRedirects(response, reverse('cart:cart'))
+        self.assertContains(response, 'demo-only')
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertFalse(Payment.objects.exists())
+
+    def test_wine_cart_rejected_even_for_underage_dob(self):
+        # The demo gate, not the age gate, refuses it: no order is
+        # created whatever date of birth is entered.
+        self._seed_cart(self.wine)
+        response = self._post_checkout(dob='2010-01-01')
+        self.assertRedirects(response, reverse('cart:cart'))
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_checkout_page_with_wine_cart_redirects_to_cart(self):
+        self._seed_cart(self.wine)
+        response = self.client.get(self.url, follow=True)
+        self.assertRedirects(response, reverse('cart:cart'))
+        self.assertContains(response, 'demo-only')
+
+    def test_reorder_from_old_order_skips_wines(self):
+        from django.contrib.auth import get_user_model
+        from orders.models import OrderItem
+        user = get_user_model().objects.create_user(
+            username='buyer', password='<redacted>')
+        self.client.force_login(user)
+        order = Order.objects.create(
+            user=user, first_name='Test', last_name='Buyer',
+            email='buyer@example.com', phone='9876543210',
+            address='Flat 1', city='Ludhiana', state='Punjab',
+            country='INDIA', postal_code='141001',
+            subtotal=550, delivery_fee=0, total=550,
+            status='confirmed')
+        OrderItem.objects.create(
+            order=order, product=self.cola, product_name='Cola',
+            quantity=1, price=50)
+        OrderItem.objects.create(
+            order=order, product=self.wine, product_name='Cabernet',
+            quantity=1, price=500)
+        response = self.client.post(
+            reverse('orders:add_to_cart', args=[order.id]), follow=True)
+        cart = self.client.session.get('cart', {})
+        self.assertIn(str(self.cola.pk), cart)
+        self.assertNotIn(str(self.wine.pk), cart)
+        self.assertContains(response, 'demo-only')
