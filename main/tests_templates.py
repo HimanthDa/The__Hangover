@@ -101,8 +101,9 @@ class FaqWordingTests(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
         self.assertIn(
-            'Enter your delivery PIN code to check whether delivery '
-            'is available', content)
+            'Delivery is available all over India', content)
+        self.assertIn(
+            'If no zone covers it, there is no delivery charge', content)
         self.assertNotIn(
             'no delivery charge is added and the store confirms the '
             'delivery details with you after ordering', content)

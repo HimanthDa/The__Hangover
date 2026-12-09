@@ -259,8 +259,9 @@ def product_detail(request, slug):
     ).exclude(pk=product.pk).select_related('category')
         .order_by('-featured', 'name')[:4])
     # Delivery check for a PIN the visitor typed in: the fee comes
-    # from the delivery zones, never from the browser. A PIN no zone
-    # covers is unserviceable: the order cannot be placed for it.
+    # from the delivery zones, never from the browser. Delivery is
+    # available all over India: a PIN no zone covers is still
+    # serviceable, with no delivery charge.
     pin = (request.GET.get('pin') or '').strip()
     delivery_info = None
     if pin:

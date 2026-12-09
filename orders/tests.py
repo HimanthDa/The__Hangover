@@ -188,36 +188,39 @@ class CheckoutDeliveryTests(TestCase):
         self.assertEqual(order.delivery_zone, self.zone)
         self.assertEqual(order.total, Decimal('500'))
 
-    def test_uncovered_pin_blocks_checkout(self):
-        # An Indian PIN no active zone covers must never reach
-        # payment: no order is created, and the customer is told
-        # delivery is unavailable for that PIN.
+    def test_uncovered_pin_places_order_free(self):
+        # Delivery is available all over India: an Indian PIN no
+        # active zone covers still places an order, with no delivery
+        # charge and no zone.
         self._fill_cart(quantity=2)
         data = dict(
             self.valid, postal_code='110001', city='New Delhi',
             checkout_key=self._get_checkout_key(),
         )
         response = self.client.post(self.url, data)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(Order.objects.count(), 0)
-        content = response.content.decode()
-        self.assertIn(
-            'Delivery is currently unavailable for this PIN code', content)
-        self.assertIn('Change PIN Code', content)
-        self.assertIn('Return to Cart', content)
-        self.assertIn('Contact Support', content)
+        self.assertEqual(response.status_code, 302)
+        order = Order.objects.get()
+        self.assertEqual(order.subtotal, Decimal('100'))
+        self.assertEqual(order.delivery_fee, Decimal('0'))
+        self.assertIsNone(order.delivery_zone)
+        self.assertEqual(order.total, Decimal('100'))
+        payment = Payment.objects.get(order=order)
+        self.assertEqual(payment.amount, Decimal('100'))
 
-    def test_inactive_zone_blocks_checkout(self):
+    def test_inactive_zone_places_order_free(self):
+        # Deactivating the only zone leaves the PIN uncovered, which
+        # is still serviceable: the order goes through with no
+        # delivery charge and no zone.
         self.zone.is_active = False
         self.zone.save()
         self._fill_cart(quantity=2)
         data = dict(self.valid, checkout_key=self._get_checkout_key())
         response = self.client.post(self.url, data)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(Order.objects.count(), 0)
-        self.assertIn(
-            'Delivery is currently unavailable for this PIN code',
-            response.content.decode())
+        self.assertEqual(response.status_code, 302)
+        order = Order.objects.get()
+        self.assertEqual(order.delivery_fee, Decimal('0'))
+        self.assertIsNone(order.delivery_zone)
+        self.assertEqual(order.total, Decimal('100'))
 
     def test_below_zone_minimum_is_rejected(self):
         # 1 x 50 = 50 subtotal, below the zone minimum of 99.
@@ -278,22 +281,25 @@ class ConfirmationDeliveryTests(TestCase):
         self.assertEqual(response.status_code, 302)
         return Order.objects.get()
 
-    def test_retry_blocked_when_pin_no_longer_covered(self):
+    def test_retry_allowed_when_pin_no_longer_covered(self):
         order = self._checkout()
         from payments.models import Payment
         payment = Payment.objects.get(order=order)
         payment.status = 'failed'
         payment.save(update_fields=['status'])
         # The zone stops covering the PIN after the order was placed.
+        # Delivery is available all over India, so the retry still
+        # creates a new payment session instead of blocking.
         order.postal_code = '110001'
         order.city = 'New Delhi'
         order.save(update_fields=['postal_code', 'city'])
         response = self.client.get(
             reverse('orders:confirmation', args=[order.id]))
+        new_payment = Payment.objects.filter(order=order).latest('created_at')
         self.assertRedirects(
-            response, reverse('orders:detail', args=[order.id]))
+            response, reverse('payments:pay', args=[new_payment.uuid]))
         self.assertEqual(
-            Payment.objects.filter(order=order).count(), 1)
+            Payment.objects.filter(order=order).count(), 2)
 
     def test_retry_allowed_when_pin_covered(self):
         order = self._checkout()

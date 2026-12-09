@@ -361,4 +361,4 @@ class DetailPageTests(TestCase):
             reverse('products:detail', args=['test-cola'])
             + '?pin=110001')
         self.assertContains(
-            response, 'Delivery is currently unavailable for this PIN code')
+            response, 'Delivery to 110001 is available all over India')

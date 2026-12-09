@@ -1,10 +1,10 @@
 """Delivery lookup: PIN -> zone -> fee.
 
 The fee is always computed server-side from the zone, never from
-anything the browser sends. A PIN with no active zone is not
-serviceable: checkout must block the order, and no payment may be
-taken for it. Only an explicitly configured free-delivery zone
-charges zero.
+anything the browser sends. Delivery is available all over India:
+a PIN with no active zone is still serviceable, with no delivery
+charge — only a zone that matches can add a fee (or refuse the
+order when the subtotal is below its minimum or above its maximum).
 """
 
 from decimal import Decimal
@@ -26,9 +26,9 @@ def delivery_for(postal_code, country, subtotal):
     """Return (zone, fee, error) for this PIN and subtotal.
 
     zone is None when the PIN is not covered (or the country is not
-    India). fee is 0 then, and error is None — callers must treat an
-    uncovered Indian PIN as unserviceable and block the order, not
-    as free delivery. error is set only when a matching zone refuses
+    India). fee is 0 then, and error is None: delivery is available
+    all over India, so an uncovered PIN is serviceable with no
+    delivery charge. error is set only when a matching zone refuses
     the subtotal (below its minimum or above its maximum).
     """
     if (country or '').upper() != 'INDIA':

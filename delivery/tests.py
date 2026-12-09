@@ -50,7 +50,9 @@ class DeliveryZoneTests(TestCase):
         self.assertIn('above', self.zone.limit_error(Decimal('10000')))
         self.assertIsNone(self.zone.limit_error(Decimal('500')))
 
-    def test_delivery_for_uncovered_pin(self):
+    def test_delivery_for_uncovered_pin_is_free(self):
+        # Delivery is available all over India: a PIN no zone covers
+        # is serviceable with no delivery charge.
         zone, fee, error = delivery_for('110001', 'INDIA', Decimal('500'))
         self.assertIsNone(zone)
         self.assertEqual(fee, Decimal('0'))

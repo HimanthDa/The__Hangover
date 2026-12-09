@@ -18,6 +18,7 @@ import re
 import uuid
 
 from django.conf import settings
+from django.contrib.staticfiles import finders
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -37,7 +38,6 @@ from django.http import HttpResponse
 from payments.services import (
     can_access_order,
     create_payment_for_order,
-    is_demo_mode,
     refresh_payment_status,
 )
 
@@ -215,35 +215,40 @@ def _get_saved_date_of_birth(request):
 
 
 def _delivery_preview(postal_code, country, subtotal):
-    """(zone, fee, error, uncovered) for the checkout summary.
+    """(zone, fee, error) for the checkout summary.
 
-    uncovered is True when the customer gave an Indian PIN that no
-    active zone covers: the order is blocked at checkout and must
-    never reach payment. Only an explicitly configured free-delivery
-    zone charges zero.
+    Delivery is available all over India: a PIN no active zone
+    covers is still serviceable, with no delivery charge. Only a
+    matching zone can add a fee or refuse the subtotal.
     """
-    zone, fee, error = delivery_for(postal_code, country, subtotal)
-    uncovered = (
-        (country or '').upper() == 'INDIA'
-        and bool(re.fullmatch(r'\d{6}', postal_code or ''))
-        and zone is None
-    )
-    return zone, fee, error, uncovered
+    return delivery_for(postal_code, country, subtotal)
 
 
 def _checkout_context(items, subtotal, total, data, contains_restricted,
                       date_of_birth='', checkout_key='', delivery_zone=None,
-                      delivery_fee=0, delivery_uncovered=False):
+                      delivery_fee=0):
+    # Real UPI applies to this cart when the switch is on, nothing in
+    # the cart is restricted, and the real QR image is installed —
+    # the same rule the payment page uses for a placed order. The
+    # checkout note must match it: telling a real-paying customer
+    # "no real money is collected" would be wrong.
+    qr_path = getattr(
+        settings, 'REAL_UPI_QR_STATIC_PATH', 'payments/upi-qr.png')
+    real_upi = (
+        getattr(settings, 'REAL_UPI_ENABLED', False)
+        and not contains_restricted
+        and finders.find(qr_path) is not None
+    )
     return {
         'cart_items': items,
         'subtotal': subtotal,
         'total': total,
+        'real_upi': real_upi,
         'contains_restricted': contains_restricted,
         'date_of_birth': date_of_birth,
         'checkout_key': checkout_key,
         'delivery_zone': delivery_zone,
         'delivery_fee': delivery_fee,
-        'delivery_uncovered': delivery_uncovered,
         **data,
     }
 
@@ -260,7 +265,10 @@ def _receipt_context(order):
         'order': order,
         'payment': payment,
         'legacy_unverified': legacy,
-        'demo_mode': is_demo_mode(),
+        # The banner is per payment, not per site: real UPI runs while
+        # PAYMENTS_MODE stays 'demo', so a real-paid order must never
+        # be labelled a demo receipt.
+        'demo_mode': payment is not None and payment.method == 'demo',
     }
 
 
@@ -316,7 +324,7 @@ def checkout(request):
 
     # Delivery preview for the summary: from the saved address on GET,
     # recomputed from the submitted PIN on POST below.
-    delivery_zone, delivery_fee, _delivery_error, delivery_uncovered = _delivery_preview(
+    delivery_zone, delivery_fee, _delivery_error = _delivery_preview(
         initial_data.get('postal_code', ''),
         initial_data.get('country', 'INDIA'),
         subtotal,
@@ -359,7 +367,7 @@ def checkout(request):
 
         # Delivery for the submitted PIN: the fee is computed from the
         # zone, never from the browser, and added to the total.
-        delivery_zone, delivery_fee, delivery_error, delivery_uncovered = _delivery_preview(
+        delivery_zone, delivery_fee, delivery_error = _delivery_preview(
             postal_code, country, subtotal,
         )
         total = Decimal(str(subtotal)) + delivery_fee
@@ -367,7 +375,7 @@ def checkout(request):
         if not all([email, first_name, last_name, address, city, state, postal_code, country]):
             messages.error(request, 'Please fill in all required fields.')
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee
             ))
 
         # Format validation: a real email, a 6-digit Indian PIN and a
@@ -377,17 +385,17 @@ def checkout(request):
         except ValidationError:
             messages.error(request, 'Please enter a valid email address.')
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee
             ))
         if country.upper() == 'INDIA' and not re.fullmatch(r'\d{6}', postal_code):
             messages.error(request, 'Please enter a valid 6-digit PIN code.')
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee
             ))
         if phone and not re.fullmatch(r'(\+91[\s-]?|0)?[6-9]\d{9}', phone):
             messages.error(request, 'Please enter a valid 10-digit mobile number.')
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee
             ))
 
         # Server-side age enforcement for restricted products: the
@@ -397,12 +405,12 @@ def checkout(request):
                 if calculate_age(effective_date_of_birth) < minimum_age:
                     messages.error(request, f'You must be {minimum_age} or older to order restricted products.')
                     return render(request, 'orders/checkout.html', _checkout_context(
-                        items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
+                        items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee
                     ))
             else:
                 messages.error(request, 'Please enter your date of birth — restricted products need age verification.')
                 return render(request, 'orders/checkout.html', _checkout_context(
-                    items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
+                    items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee
                 ))
 
         # A matching delivery zone can refuse this subtotal (below its
@@ -410,18 +418,7 @@ def checkout(request):
         if delivery_error:
             messages.error(request, delivery_error)
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
-            ))
-
-        # An Indian PIN no active zone covers is unserviceable: the
-        # order is blocked here, before any order or payment exists.
-        # Only an explicitly configured free-delivery zone charges
-        # zero — an uncovered PIN is never treated as free delivery.
-        if delivery_uncovered:
-            messages.error(
-                request, 'Delivery is currently unavailable for this PIN code.')
-            return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee
             ))
 
         # Stock re-check, fresh from the database: the cart may hold
@@ -526,27 +523,12 @@ def checkout(request):
             logging.getLogger(__name__).error(f"Checkout POST error: {err}")
             messages.error(request, f"There was an error placing your order ({err}). Please try again.")
             return render(request, 'orders/checkout.html', _checkout_context(
-                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
+                items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee
             ))
 
     return render(request, 'orders/checkout.html', _checkout_context(
-        items, subtotal, total, initial_data, contains_restricted, initial_date_of_birth, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
+        items, subtotal, total, initial_data, contains_restricted, initial_date_of_birth, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee
     ))
-
-
-def _order_delivery_blocked(order):
-    """True when the order's Indian PIN is no longer covered by any
-    active zone. Checked before a new payment session is created for
-    an existing order, so an unsupported address cannot reach payment
-    even if the order was placed before the zone changed.
-    """
-    if (order.country or '').upper() != 'INDIA':
-        return False
-    if not re.fullmatch(r'\d{6}', order.postal_code or ''):
-        return False
-    zone, _fee, _error = delivery_for(
-        order.postal_code, order.country, order.subtotal)
-    return zone is None
 
 
 def order_confirmation(request, order_id):
@@ -576,15 +558,8 @@ def order_confirmation(request, order_id):
         if refresh_payment_status(payment) in ('failed', 'expired'):
             needs_new_session = True
     if needs_new_session:
-        # Revalidate serviceability before a new payment session is
-        # created: an unsupported address must not reach payment.
-        if _order_delivery_blocked(order):
-            messages.error(
-                request,
-                'Delivery is currently unavailable for this PIN code. '
-                'Contact customer support for assistance.',
-            )
-            return redirect('orders:detail', order_id=order.id)
+        # Delivery is available all over India, so no PIN check is
+        # needed here: any Indian PIN can reach payment.
         payment = create_payment_for_order(order, request.user)
     return redirect('payments:pay', payment_uuid=payment.uuid)
 

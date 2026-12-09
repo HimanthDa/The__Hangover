@@ -15,7 +15,7 @@ DRAFTS = [
         'Shipping Policy',
         """The Hangover sells beverages online in India. Delivery is arranged by the store after an order is placed and its payment is verified.
 
-Delivery areas, charges and times are set by the store in its delivery zones. Enter your delivery PIN code at checkout to check whether delivery is available. If a delivery zone covers the PIN, the delivery charge (if any) is shown before the order is placed and added to the total. If no zone covers the PIN, delivery is currently unavailable for that PIN code and the order cannot be placed — contact customer support for assistance.
+Delivery areas, charges and times are set by the store in its delivery zones. Delivery is available all over India: enter your delivery PIN code at checkout and the delivery charge (if any) is shown before the order is placed and added to the total. If a delivery zone covers the PIN, its charge applies; if no zone covers the PIN, there is no delivery charge.
 
 Delivery times shown at checkout are estimates given by the store for that zone.
 
