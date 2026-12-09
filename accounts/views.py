@@ -3,6 +3,9 @@ User authentication: login, signup, logout.
 Card history and staff admin dashboard.
 """
 
+import functools
+
+from django.core.paginator import Paginator
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import (
     login, logout, authenticate, get_user_model, update_session_auth_hash,
@@ -17,6 +20,7 @@ from django.contrib import messages
 from django.db.models import Count, Sum
 from django.db.models import Q
 from django.utils.dateparse import parse_date
+from products.forms import ProductForm
 from products.models import Product, Category
 from orders.models import Order
 from payments.models import Payment, Refund
@@ -332,4 +336,91 @@ def dashboard_view(request):
         'recent_support': recent_support,
         'recent_activity': recent_activity,
         'recent_orders': recent_orders,
+    })
+
+
+def _staff_required(view_func):
+    """Staff-only guard, same behaviour as dashboard_view: anonymous
+    users go to the login page, logged-in non-staff users go home
+    with a warning message."""
+    @login_required
+    @functools.wraps(view_func)
+    def _wrapped(request, *args, **kwargs):
+        if not request.user.is_staff:
+            messages.warning(request, 'Access denied. Staff only.')
+            return redirect('main:home')
+        return view_func(request, *args, **kwargs)
+    return _wrapped
+
+
+@_staff_required
+def dashboard_product_list(request):
+    """Staff product list: search by name/brand, filter by category.
+
+    Inactive products are shown too — staff need to see and
+    re-activate them. There is no delete action anywhere: hiding a
+    product is done by unticking "Active" on its edit page.
+    """
+    products = Product.objects.select_related('category').all()
+    query = (request.GET.get('q') or '').strip()
+    if query:
+        products = products.filter(
+            Q(name__icontains=query) | Q(brand__icontains=query))
+    category_id = request.GET.get('category') or ''
+    if category_id.isdigit():
+        products = products.filter(category_id=int(category_id))
+    query_string = ''
+    params = {}
+    if query:
+        params['q'] = query
+    if category_id:
+        params['category'] = category_id
+    if params:
+        from urllib.parse import urlencode
+        query_string = urlencode(params)
+    paginator = Paginator(products, 20)
+    page = paginator.get_page(request.GET.get('page'))
+    return render(request, 'accounts/dashboard_products.html', {
+        'products': page,
+        'categories': Category.objects.all(),
+        'query': query,
+        'category_id': category_id,
+        'query_string': query_string,
+    })
+
+
+@_staff_required
+def dashboard_product_add(request):
+    """Staff adds a product from the dashboard (no Django admin needed)."""
+    if request.method == 'POST':
+        form = ProductForm(request.POST, request.FILES)
+        if form.is_valid():
+            product = form.save()
+            messages.success(
+                request, f'Product "{product.name}" added.')
+            return redirect('accounts:dashboard_products')
+    else:
+        form = ProductForm()
+    return render(request, 'accounts/dashboard_product_form.html', {
+        'form': form,
+        'product': None,
+    })
+
+
+@_staff_required
+def dashboard_product_edit(request, product_id):
+    """Staff edits a product's price, stock, details or image."""
+    product = get_object_or_404(Product, pk=product_id)
+    if request.method == 'POST':
+        form = ProductForm(request.POST, request.FILES, instance=product)
+        if form.is_valid():
+            form.save()
+            messages.success(
+                request, f'Product "{product.name}" updated.')
+            return redirect('accounts:dashboard_products')
+    else:
+        form = ProductForm(instance=product)
+    return render(request, 'accounts/dashboard_product_form.html', {
+        'form': form,
+        'product': product,
     })

@@ -44,6 +44,15 @@
   </div>
 
   <div class="dashboard-section">
+    <h2>Products</h2>
+    <p>{{ product_count }} products in the catalogue.</p>
+    <p>
+      <a href="{% url 'accounts:dashboard_products' %}" class="btn btn-primary">Manage Products</a>
+      <a href="{% url 'accounts:dashboard_product_add' %}" class="btn btn-secondary">Add Product</a>
+    </p>
+  </div>
+
+  <div class="dashboard-section">
     <h2>Revenue (verified payments only)</h2>
     <div class="dashboard-stats">
       <div class="dashboard-stat">

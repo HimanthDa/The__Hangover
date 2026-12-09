@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+
+{% block title %}Manage Products{% endblock %}
+{% block meta_robots %}noindex, nofollow{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1 class="page-title">Manage Products</h1>
+  <p class="page-subtitle"><a href="{% url 'accounts:dashboard' %}">Back to Admin Dashboard</a></p>
+
+  <p>
+    <a href="{% url 'accounts:dashboard_product_add' %}" class="btn btn-primary">Add Product</a>
+  </p>
+
+  <div class="dashboard-section">
+    <form method="get" class="account-form">
+      <div class="form-group">
+        <label for="id-q">Search by name or brand</label>
+        <input type="text" name="q" id="id-q" value="{{ query }}" placeholder="e.g. Cola">
+      </div>
+      <div class="form-group">
+        <label for="id-category">Category</label>
+        <select name="category" id="id-category">
+          <option value="">All categories</option>
+          {% for category in categories %}
+          <option value="{{ category.id }}"{% if category_id == category.id|stringformat:"s" %} selected{% endif %}>{{ category.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary">Search</button>
+      <a href="{% url 'accounts:dashboard_products' %}" class="btn btn-secondary">Clear</a>
+    </form>
+  </div>
+
+  <div class="dashboard-section">
+    {% if products %}
+    <div class="cart-table-wrap">
+      <table class="cart-table">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Category</th>
+            <th>Price</th>
+            <th>Stock</th>
+            <th>Active</th>
+            <th>Restricted</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for product in products %}
+          <tr>
+            <td>{{ product.name }}<br><small style="color:var(--color-text-muted);">{{ product.brand }}</small></td>
+            <td>{{ product.category.name }}</td>
+            <td>₹{{ product.price }}</td>
+            <td>{% if product.stock_quantity is None %}—{% else %}{{ product.stock_quantity }}{% endif %}</td>
+            <td>{% if product.is_active %}Yes{% else %}No{% endif %}</td>
+            <td>{% if product.is_restricted %}Yes{% else %}No{% endif %}</td>
+            <td><a href="{% url 'accounts:dashboard_product_edit' product.id %}">Edit</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if products.has_other_pages %}
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem;">
+      {% if products.has_previous %}
+      <a href="?page={{ products.previous_page_number }}{% if query_string %}&{{ query_string }}{% endif %}" class="btn btn-secondary">&laquo; Previous</a>
+      {% else %}
+      <span></span>
+      {% endif %}
+      <span>Page {{ products.number }} of {{ products.paginator.num_pages }}</span>
+      {% if products.has_next %}
+      <a href="?page={{ products.next_page_number }}{% if query_string %}&{{ query_string }}{% endif %}" class="btn btn-secondary">Next &raquo;</a>
+      {% else %}
+      <span></span>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% else %}
+    <p>No products match your search.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
