@@ -20,7 +20,7 @@ class ProductForm(forms.ModelForm):
         fields = [
             'name', 'category', 'brand', 'price', 'description',
             'ingredients', 'subcategory', 'stock_quantity',
-            'is_active', 'is_restricted', 'image',
+            'is_active', 'is_restricted', 'is_best_seller', 'image',
         ]
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),

@@ -19,15 +19,16 @@ class CategoryAdmin(admin.ModelAdmin):
 class ProductAdmin(admin.ModelAdmin):
     list_display = ('thumb', 'name', 'brand', 'category', 'sku', 'price',
                     'stock_quantity', 'in_stock', 'is_active',
-                    'is_restricted', 'featured', 'created_at')
+                    'is_restricted', 'featured', 'is_best_seller',
+                    'created_at')
     # is_restricted is deliberately NOT list-editable: it drives the
     # age gate, and a misclick in the list could unrestrict a wine.
     # It is edited in the form, one product at a time. Stock and
     # active status are safe to edit in the list.
     list_editable = ('price', 'stock_quantity', 'in_stock', 'is_active',
-                     'featured')
-    list_filter = ('category', 'featured', 'in_stock', 'is_active',
-                   'is_restricted')
+                     'featured', 'is_best_seller')
+    list_filter = ('category', 'featured', 'is_best_seller', 'in_stock',
+                   'is_active', 'is_restricted')
     search_fields = ('name', 'brand', 'description', 'sku', 'subcategory')
     prepopulated_fields = {'slug': ('name',)}
     list_per_page = 50
@@ -64,7 +65,7 @@ class ProductAdmin(admin.ModelAdmin):
         }),
         ('Stock & Status', {
             'fields': ('stock_quantity', 'in_stock', 'is_active',
-                       'featured', 'is_restricted')
+                       'featured', 'is_best_seller', 'is_restricted')
         }),
         ('Media', {
             'fields': ('image',)

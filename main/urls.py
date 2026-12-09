@@ -13,4 +13,6 @@ urlpatterns = [
     path('drink-history/', views.drink_history, name='drink_history'),
     path('wine-history/', views.wine_history, name='wine_history'),
     path('age-verify/', views.age_verify, name='age_verify'),
+    path('newsletter-signup/', views.newsletter_signup,
+         name='newsletter_signup'),
 ]

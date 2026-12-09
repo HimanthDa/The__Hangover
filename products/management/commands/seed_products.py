@@ -124,6 +124,7 @@ class Command(BaseCommand):
                 'ingredients': 'Yogurt, mango pulp, sugar, cardamom.',
                 'history': 'Lassi is a yogurt-based drink from the Indian subcontinent, enjoyed for centuries in sweet and salty forms.',
                 'country_of_origin': 'India',
+                'is_best_seller': True,
             },
             {
                 'category': cold,
@@ -159,6 +160,7 @@ class Command(BaseCommand):
                 'history': 'Cola was invented in the late 19th century in the United States. It became a global phenomenon in the 20th century.',
                 'country_of_origin': 'USA',
                 'featured': True,
+                'is_best_seller': True,
             },
             {
                 'category': soft,
@@ -453,6 +455,7 @@ class Command(BaseCommand):
                 'history': 'Green tea has been consumed in Asia for millennia. Matcha became popular in Japan as a ceremonial tea.',
                 'country_of_origin': 'Japan',
                 'featured': True,
+                'is_best_seller': True,
             },
             {
                 'category': tea,
@@ -555,6 +558,7 @@ class Command(BaseCommand):
                 'history': 'Arabica is the most popular coffee species, accounting for about 60% of world coffee production.',
                 'country_of_origin': 'Ethiopia',
                 'featured': True,
+                'is_best_seller': True,
             },
             {
                 'category': coffee,

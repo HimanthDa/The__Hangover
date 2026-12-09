@@ -52,6 +52,15 @@ class Product(models.Model):
     country_of_origin = models.CharField(max_length=100, blank=True)
     # Listing
     featured = models.BooleanField(default=False)
+    # Best Seller: owner-curated pick for the homepage Best Sellers
+    # section. This is NOT a sales ranking — the store has no sales
+    # data yet. The owner flags picks in the staff dashboard (or
+    # admin); the section shows flagged products only.
+    is_best_seller = models.BooleanField(
+        default=False,
+        help_text='Show in the Best Sellers section on the homepage. '
+                  'A curated pick by the owner, not a sales ranking.',
+    )
     in_stock = models.BooleanField(default=True)
     # Age-restricted product (wine). Restricted products need age
     # verification to browse and buy. Set in admin; all wines are

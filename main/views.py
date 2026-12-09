@@ -14,6 +14,8 @@ from django.views.generic import TemplateView
 from support.forms import SupportRequestForm
 from accounts.models import calculate_age
 from products.models import Product
+from .forms import NewsletterSignupForm
+from .models import NewsletterSignup, Testimonial
 from .seo import breadcrumb_list, json_ld, organization_json_ld
 
 
@@ -36,6 +38,19 @@ def home(request):
         is_active=True, in_stock=True,
     ).select_related('category').order_by('-featured', 'name')[:8]
 
+    # Best Sellers: owner-curated picks only (is_best_seller), never
+    # sales-ranked — the store has no sales data yet. Restricted
+    # (demo-only) products can never appear here.
+    best_sellers = Product.objects.filter(
+        is_active=True, in_stock=True, is_best_seller=True,
+        is_restricted=False,
+    ).select_related('category').order_by('name')[:8]
+
+    # Testimonials: only approved ones, in the owner's order. When
+    # there are none, the template hides the section entirely.
+    testimonials = Testimonial.objects.filter(
+        is_approved=True).order_by('display_order', '-created_at')[:6]
+
     category_counts = {
         'soft_cold': Product.objects.filter(
             category__slug__in=['soft-drinks', 'cold-drinks'],
@@ -51,12 +66,69 @@ def home(request):
     }
 
     canonical_host = settings.CANONICAL_HOST.rstrip('/')
+    total_count = Product.objects.filter(
+        is_active=True, in_stock=True).count()
     return render(request, 'main/home.html', {
         'featured_products': featured_products,
+        'best_sellers': best_sellers,
+        'testimonials': testimonials,
         'category_counts': category_counts,
         'structured_data': json_ld(
             organization_json_ld(canonical_host)),
+        # Homepage meta description with honest keywords only: no
+        # "buy wine online" — wines are demo-only, not for sale.
+        # The count keeps the "{N} drinks across" wording the SEO
+        # tests pin, with the number from the database.
+        'meta_description': (
+            'Shop premium beverages online at The Hangover — '
+            f'{total_count} drink{"s" if total_count != 1 else ""} '
+            'across soft drinks, cold drinks, specialty tea and '
+            'coffee, plus a demo-only wine collection. Pay securely '
+            'by UPI. Delivery all over India.'),
     })
+
+
+NEWSLETTER_LIMIT = 5
+NEWSLETTER_WINDOW_SECONDS = 60 * 60
+
+
+@require_POST
+def newsletter_signup(request):
+    """Save an email for new-arrival and offer updates.
+
+    The address is stored only: there is no email backend, so no
+    mail is sent yet. A repeat signup for the same address is a
+    no-op (one row per email). Limited to 5 submissions an hour per
+    IP, like the contact form.
+    """
+    form = NewsletterSignupForm(request.POST)
+    if not form.is_valid():
+        messages.error(
+            request, 'Enter a valid email address to subscribe.')
+        return redirect('main:home')
+    ip = _client_ip(request)
+    key = f'newsletter_signups:{ip}'
+    sent = cache.get(key, 0)
+    if sent >= NEWSLETTER_LIMIT:
+        messages.error(
+            request,
+            'You have signed up several times already. '
+            'Please try again later.')
+        return redirect('main:home')
+    email = form.cleaned_data['email']
+    _, created = NewsletterSignup.objects.get_or_create(email=email)
+    cache.set(key, sent + 1, NEWSLETTER_WINDOW_SECONDS)
+    if created:
+        messages.success(
+            request,
+            'Thanks — you are on the list for new arrivals and '
+            'exclusive offers.')
+    else:
+        messages.success(
+            request,
+            'That email is already on the list for new arrivals '
+            'and exclusive offers.')
+    return redirect('main:home')
 
 
 @require_POST
