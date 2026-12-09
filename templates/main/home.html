@@ -8,10 +8,14 @@
 <!-- Hero Section -->
 <section class="hero hero--redesigned">
   <div class="container hero-inner">
-    <h1 class="hero-title">Good drinks, made easy</h1>
+    <h1 class="hero-title">Premium Drinks Curated for Every Taste</h1>
     <hr class="hero-rule">
-    <p class="hero-subtitle">Small-batch sodas, specialty teas &amp; coffees, and cellar-worthy wines.</p>
-    <a href="#featured-drinks" class="hero-cta">Shop Now</a>
+    <p class="hero-subtitle">Explore handpicked coffees, teas and refreshing beverages, plus a demo-only wine collection — carefully selected for quality and taste.</p>
+    <div class="hero-ctas">
+      <a href="{% if best_sellers %}#best-sellers{% else %}#featured-drinks{% endif %}" class="hero-cta">Shop Best Sellers</a>
+      <a href="#categories" class="btn btn-secondary hero-cta-secondary">Browse Collections</a>
+    </div>
+    <p class="hero-trust">✓ Secure Checkout &nbsp;·&nbsp; ✓ Curated Premium Selection &nbsp;·&nbsp; ✓ Pay securely by UPI &nbsp;·&nbsp; ✓ Support by email and contact form</p>
     <img src="{% static 'images/hero-sketches.webp' %}" alt="White pencil sketches of a soft drink bottle, a cold drink with ice, a cup of tea, a cup of coffee and a wine bottle with a glass" class="hero-sketches">
   </div>
 </section>
@@ -28,33 +32,82 @@
   </div>
 </div>
 
-<section class="brand-values-section">
+<!-- Why Shop With Us -->
+<section class="why-section" id="why-shop-with-us">
   <div class="container">
-    <div class="values-grid">
-      <div class="value-item">
-        <div class="value-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.8 4.8 1.9-4.8 1.9L12 16.4l-1.9-4.8-4.8-1.9 4.8-1.9L12 3z"/><path d="M19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9L19 15z"/></svg></div>
-        <h4>{{ product_count }} drink{{ product_count|pluralize }}, one shop</h4>
-        <p>Soft drinks, cold drinks, tea, coffee &amp; wines — all in a single basket.</p>
+    <div class="section-header">
+      <h2 class="section-title">Why Shop With The Hangover?</h2>
+      <p class="section-subtitle">{{ product_count }} drink{{ product_count|pluralize }}, one shop — soft drinks, cold drinks, tea, coffee and a demo-only wine collection.</p>
+    </div>
+    <div class="why-grid">
+      <div class="why-card">
+        <div class="why-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5l8-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+        <h3>Authentic Products</h3>
+        <p>Genuine branded drinks — every product is listed with its brand, ingredients and price.</p>
       </div>
-      <div class="value-item">
-        <div class="value-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5l8-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
-        <h4>Age-verified 20+ checkout</h4>
-        <p>Wine orders need a 20+ date of birth, checked again at checkout.</p>
+      <div class="why-card">
+        <div class="why-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.8 4.8 1.9-4.8 1.9L12 16.4l-1.9-4.8-4.8-1.9 4.8-1.9L12 3z"/><path d="M19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1-2.1-.9 2.1-.9L19 15z"/></svg></div>
+        <h3>Curated Selection</h3>
+        <p>We handpick products worth drinking.</p>
       </div>
-      <div class="value-item">
-        <div class="value-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM21 14v.01M14 21v.01M18 18h.01"/></svg></div>
-        <h4>Pay by UPI</h4>
-        <p>Place your order, then scan the UPI QR code to pay.</p>
+      <div class="why-card">
+        <div class="why-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM21 14v.01M14 21v.01M18 18h.01"/></svg></div>
+        <h3>Secure Payments</h3>
+        <p>Pay securely by UPI. Your order is confirmed only after the store verifies your payment.</p>
+      </div>
+      <div class="why-card">
+        <div class="why-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></div>
+        <h3>Dedicated Support</h3>
+        <p>Help before and after you order — write to support@thehangover.in or use the contact form.</p>
       </div>
     </div>
   </div>
 </section>
 
-<!-- Homepage 3 Category Cards Section -->
-<section class="category-cards-section">
+{% comment %}Best Sellers: owner-curated picks only. The section is
+hidden when no product is flagged, so it never shows invented picks.{% endcomment %}
+{% if best_sellers %}
+<section class="home-section best-sellers-section" id="best-sellers">
   <div class="container">
     <div class="section-header">
-      <h2 class="section-title">Explore Our Collection</h2>
+      <h2 class="section-title">Best Sellers</h2>
+      <p class="section-subtitle">Handpicked favourites from the store — the drinks we recommend first.</p>
+    </div>
+    <div class="product-grid">
+      {% for product in best_sellers %}
+      {% include 'includes/product_card.html' with product=product %}
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% comment %}Testimonials: only real, owner-approved testimonials are
+shown. When there are none, the section is hidden — no invented quotes.{% endcomment %}
+{% if testimonials %}
+<section class="home-section testimonials-section" id="testimonials">
+  <div class="container">
+    <div class="section-header">
+      <h2 class="section-title">Loved by Beverage Enthusiasts</h2>
+      <p class="section-subtitle">What our customers say about The Hangover.</p>
+    </div>
+    <div class="testimonial-grid">
+      {% for testimonial in testimonials %}
+      <figure class="testimonial-card">
+        <blockquote>{{ testimonial.quote }}</blockquote>
+        <figcaption>{{ testimonial.customer_name }}{% if testimonial.location %}, {{ testimonial.location }}{% endif %}</figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<!-- Shop By Category -->
+<section class="category-cards-section" id="categories">
+  <div class="container">
+    <div class="section-header">
+      <h2 class="section-title">Shop By Category</h2>
       <p class="section-subtitle">Select a category to browse our curated beverage selection</p>
     </div>
 
@@ -68,6 +121,7 @@
             <div class="category-card-overlay"></div>
             <div class="category-card-caption">
               <h3 class="category-card-title">Soft Drinks &amp; Cold Drinks</h3>
+              <p class="category-card-desc">Refreshing favorites perfect for every occasion.</p>
               <p class="category-card-count">{{ category_counts.soft_cold }} drinks</p>
             </div>
           </div>
@@ -82,6 +136,7 @@
             <div class="category-card-overlay"></div>
             <div class="category-card-caption">
               <h3 class="category-card-title">Tea &amp; Coffee</h3>
+              <p class="category-card-desc">Crafted blends for productive mornings and relaxing evenings.</p>
               <p class="category-card-count">{{ category_counts.tea_coffee }} drinks</p>
             </div>
           </div>
@@ -96,7 +151,9 @@
             <div class="category-card-overlay"></div>
             <div class="category-card-caption">
               <h3 class="category-card-title">Wines</h3>
+              <p class="category-card-desc">Curated wines for celebrations, dinners, and special moments.</p>
               <p class="category-card-count">{{ category_counts.wines }} wines</p>
+              <p class="category-card-demo-note">Demo collection — browse only, not for purchase.</p>
             </div>
           </div>
         </a>
@@ -126,6 +183,17 @@
 </section>
 {% endif %}
 
+{% comment %}Brand story: facts only — no founding claims invented.{% endcomment %}
+<section class="home-section brand-story-section" id="brand-story">
+  <div class="container">
+    <div class="section-header">
+      <h2 class="section-title">About The Hangover</h2>
+    </div>
+    <p class="brand-story-text">The Hangover is a curated beverage marketplace — soft drinks, cold drinks, specialty tea and coffee, plus a demo-only wine collection you can browse but not buy. Orders are paid securely by UPI, and delivery is available all over India. Every product is listed with its real brand, ingredients and price.</p>
+    <p><a href="{% url 'main:site_history' %}" class="btn btn-secondary">Read Our Story</a></p>
+  </div>
+</section>
+
 <section class="faq-section" id="faq">
   <div class="container">
     <div class="section-header">
@@ -142,12 +210,25 @@
       <p>Delivery is available all over India. Enter your delivery PIN code at checkout: if a delivery zone covers your PIN, the shipping charge (if any) is shown before you pay and added to the total. If no zone covers it, there is no delivery charge.</p>
     </details>
     <details class="faq-item">
+      <summary>How long does delivery take?</summary>
+      <p>Delivery times are not published yet. Delivery availability is checked by PIN code at checkout, and any delivery charge is shown before you pay. If you need an estimate for your order, write to support@thehangover.in with your PIN code.</p>
+    </details>
+    <details class="faq-item">
       <summary>How do I track my order?</summary>
       <p>Use the Track Order link in the footer with your order number and the tracking code shown on your order page and receipt. Signed-in customers can also open My Orders from the Account menu. Each order shows its items, total and status.</p>
     </details>
     <details class="faq-item">
       <summary>Can I cancel my order?</summary>
       <p>Write to support@thehangover.in with your order number. Whether it can be cancelled depends on the order's status — an order that has already been dispatched cannot be cancelled. See the Cancellation Policy in the footer for the full wording.</p>
+    </details>
+    <h3 class="faq-category">Products</h3>
+    <details class="faq-item">
+      <summary>Are all products authentic?</summary>
+      <p>Yes. Every product is a genuine branded drink, shown with its brand, ingredients and price.</p>
+    </details>
+    <details class="faq-item">
+      <summary>How are wines stored?</summary>
+      <p>Our wines are a demo-only collection — they are not sold or shipped, so no wine storage or delivery is involved. The drinks we actually deliver are soft drinks, tea and coffee.</p>
     </details>
     <h3 class="faq-category">Payment</h3>
     <details class="faq-item">
@@ -167,6 +248,10 @@
       <summary>How do I ask for a refund?</summary>
       <p>From the payment page, the order page, or Payment History — look for Request a Refund. You can ask for a full or partial refund of a verified payment. The store reviews every request; an approved refund is returned to the payment method you used. You can follow the status on the My Refunds page.</p>
     </details>
+    <details class="faq-item">
+      <summary>What if my order arrives damaged?</summary>
+      <p>Write to support@thehangover.in with your order number and a photo of the damage. The store reviews it under the Return &amp; Refund Policy — see the policy in the footer for the full wording.</p>
+    </details>
     <h3 class="faq-category">Age &amp; eligibility</h3>
     <details class="faq-item">
       <summary>Do I need to be 20 or older?</summary>
@@ -181,6 +266,20 @@
       <summary>How can I contact support?</summary>
       <p>Write to <a href="mailto:support@thehangover.in">support@thehangover.in</a> or use the Contact page. Include your order number for order help, or the payment reference shown on the payment page for payment help.</p>
     </details>
+    <details class="faq-item">
+      <summary>Do you offer customer support?</summary>
+      <p>Yes — write to support@thehangover.in or use the Contact page. Include your order number for order help, or the payment reference for payment help.</p>
+    </details>
+  </div>
+</section>
+
+<!-- Final CTA -->
+<section class="final-cta-section">
+  <div class="container">
+    <h2 class="final-cta-title">Ready to Discover Your Next Favorite Drink?</h2>
+    <p class="final-cta-text">Browse our curated collection of premium beverages — and explore the demo-only wine collection.</p>
+    <a href="{% url 'products:list' %}" class="btn btn-primary final-cta-btn">Shop Now</a>
+    <p class="final-cta-trust">Secure Payments • Authentic Products • Dedicated Support</p>
   </div>
 </section>
 

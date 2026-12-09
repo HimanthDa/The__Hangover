@@ -101,6 +101,16 @@
 
     <footer class="site-footer">
         <div class="container">
+            <div class="footer-newsletter" id="newsletter">
+                <h3>Get New Arrivals &amp; Exclusive Offers</h3>
+                <p>New drinks and offers, straight to your inbox.</p>
+                <form action="{% url 'main:newsletter_signup' %}" method="post" class="newsletter-form">
+                    {% csrf_token %}
+                    <label for="newsletter-email" class="visually-hidden">Email address</label>
+                    <input type="email" id="newsletter-email" name="email" placeholder="Your email address" required aria-label="Email address">
+                    <button type="submit" class="btn btn-primary">Subscribe</button>
+                </form>
+            </div>
             <div class="footer-grid">
                 <div class="footer-col">
                     <h3>The Hangover</h3>
