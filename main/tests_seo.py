@@ -207,7 +207,11 @@ class QueryTests(TestCase):
             reverse('products:detail', args=[product.slug]))
         product_queries = [
             q for q in ctx if 'products_product' in q['sql']]
-        self.assertEqual(len(product_queries), 1)
+        # Two product queries, no more: the product itself (with its
+        # category JOINed in) and the one related-products query
+        # (Phase 5). The related list is a single query, not one per
+        # item, so there is still no N+1.
+        self.assertEqual(len(product_queries), 2)
         # The category comes back in the same query (JOIN), so the
         # detail page needs no second product/category query.
         self.assertIn('JOIN', product_queries[0]['sql'].upper())

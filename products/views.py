@@ -61,7 +61,7 @@ def product_list(request, category_slug=None):
     - tea-coffee (Tea & Coffee)
     - wines (Wines)
     """
-    products = Product.objects.filter(in_stock=True).select_related('category')
+    products = Product.objects.filter(is_active=True).select_related('category')
     category = None
     category_title = None
 
@@ -83,6 +83,14 @@ def product_list(request, category_slug=None):
             products = products.filter(category=category)
             category_title = category.name
 
+    # Availability: by default only in-stock products are shown.
+    # ?availability=all also lists out-of-stock products, clearly
+    # marked, with no Add to Cart button.
+    availability = request.GET.get('availability', 'in')
+    if availability != 'all':
+        availability = 'in'
+        products = products.filter(in_stock=True)
+
     # Restricted products are age-gated on the server side, not just by
     # the browser gate: if the category being browsed contains any
     # restricted product, an unverified visitor is sent back to the
@@ -91,12 +99,24 @@ def product_list(request, category_slug=None):
             and not _age_verified(request):
         return _restricted_gate_redirect()
 
-    # Search
+    # Search: name, brand, description, subcategory, variant, flavour.
     q = request.GET.get('q', '').strip()
     if q:
         products = products.filter(
-            Q(name__icontains=q) | Q(brand__icontains=q) | Q(description__icontains=q)
+            Q(name__icontains=q) | Q(brand__icontains=q)
+            | Q(description__icontains=q) | Q(subcategory__icontains=q)
+            | Q(variant__icontains=q) | Q(flavour__icontains=q)
         )
+
+    # Brand filter: an exact brand from the shop's brand list.
+    brand = request.GET.get('brand', '').strip()
+    brands = list(Product.objects.filter(is_active=True)
+                  .values_list('brand', flat=True).distinct().order_by('brand'))
+    if brand:
+        if brand in brands:
+            products = products.filter(brand=brand)
+        else:
+            brand = ''
 
     # Price filter
     min_price = request.GET.get('min_price')
@@ -112,7 +132,19 @@ def product_list(request, category_slug=None):
         except ValueError:
             pass
 
-    products = products.order_by('name')
+    # Sorting: name (default, alphabetical), price low to high,
+    # price high to low, newest first. No popularity sort: there is
+    # no meaningful popularity data.
+    sort = request.GET.get('sort', 'name')
+    sort_orders = {
+        'name': 'name',
+        'price_asc': 'price',
+        'price_desc': '-price',
+        'newest': '-created_at',
+    }
+    if sort not in sort_orders:
+        sort = 'name'
+    products = products.order_by(sort_orders[sort], 'name')
     categories = Category.objects.all()
 
     # Pagination: 24 per page, with the current filters kept in the
@@ -155,6 +187,10 @@ def product_list(request, category_slug=None):
         'search_query': q,
         'min_price': min_price,
         'max_price': max_price,
+        'brands': brands,
+        'brand': brand,
+        'sort': sort,
+        'availability': availability,
         'breadcrumbs': trail,
         'structured_data': json_ld(
             breadcrumb_list(canonical_host, trail)),
@@ -163,10 +199,38 @@ def product_list(request, category_slug=None):
     })
 
 
+def product_autocomplete(request):
+    """JSON suggestions for the search box: up to 8 products matching
+    the typed name or brand. Names starting with the query come
+    first, then the rest. No login needed; it only exposes product
+    names, brands and public detail URLs."""
+    from django.http import JsonResponse
+
+    q = request.GET.get('q', '').strip()
+    if len(q) < 2:
+        return JsonResponse({'suggestions': []})
+    starts = Product.objects.filter(
+        is_active=True, in_stock=True
+    ).filter(Q(name__istartswith=q) | Q(brand__istartswith=q))
+    contains = Product.objects.filter(
+        is_active=True, in_stock=True
+    ).filter(Q(name__icontains=q) | Q(brand__icontains=q)).exclude(
+        pk__in=starts.values('pk'))
+    picked = list(starts.order_by('name')[:8])
+    if len(picked) < 8:
+        picked += list(contains.order_by('name')[:8 - len(picked)])
+    return JsonResponse({'suggestions': [
+        {'name': p.name, 'brand': p.brand,
+         'url': reverse('products:detail', args=[p.slug])}
+        for p in picked
+    ]})
+
+
 def product_detail(request, slug):
     """Product detail page with full info and add to cart."""
     product = get_object_or_404(
-        Product.objects.select_related('category'), slug=slug)
+        Product.objects.select_related('category'), slug=slug,
+        is_active=True)
     if product.is_restricted and not _age_verified(request):
         return _restricted_gate_redirect()
     product_path = reverse('products:detail', args=[product.slug])
@@ -189,8 +253,26 @@ def product_detail(request, slug):
             canonical_host + product.image_url
             if product.image_url.startswith('/')
             else product.image_url)
+    # Related products: same category, available, not this one.
+    related_products = list(Product.objects.filter(
+        category=product.category, is_active=True, in_stock=True,
+    ).exclude(pk=product.pk).select_related('category')
+        .order_by('-featured', 'name')[:4])
+    # Delivery check for a PIN the visitor typed in: the fee comes
+    # from the delivery zones, never from the browser. A PIN no zone
+    # covers is not an error — the store confirms delivery after the
+    # order, as at checkout.
+    pin = (request.GET.get('pin') or '').strip()
+    delivery_info = None
+    if pin:
+        from delivery.services import delivery_for
+        zone, fee, error = delivery_for(pin, 'INDIA', product.price)
+        delivery_info = {'pin': pin, 'zone': zone, 'fee': fee,
+                         'error': error}
     return render(request, 'products/product_detail.html', {
         'product': product,
+        'related_products': related_products,
+        'delivery_info': delivery_info,
         'breadcrumbs': trail,
         'structured_data': json_ld(graph_json_ld(
             breadcrumb_list(canonical_host, trail),

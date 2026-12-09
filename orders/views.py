@@ -164,6 +164,29 @@ def _cart_contains_restricted(items):
     )
 
 
+def _cart_stock_problems(items):
+    """[(product, wanted, available)] for cart items that exceed the
+    counted stock, re-read from the database.
+
+    Products with an unknown stock (stock_quantity blank) never
+    appear here — the store has not counted them, so they are not
+    limited. A product that has gone inactive or out of stock since
+    it was added to the cart appears with 0 available.
+    """
+    problems = []
+    for item in items:
+        product = item['product']
+        # Fresh read: the cart snapshot may be stale.
+        product.refresh_from_db()
+        wanted = item['quantity']
+        if not product.is_active or not product.in_stock:
+            problems.append((product, wanted, 0))
+        elif (product.stock_quantity is not None
+                and wanted > product.stock_quantity):
+            problems.append((product, wanted, product.stock_quantity))
+    return problems
+
+
 def _known_underage_for_restricted(user):
     if not user.is_authenticated:
         return False
@@ -388,6 +411,25 @@ def checkout(request):
             return render(request, 'orders/checkout.html', _checkout_context(
                 items, subtotal, total, form_data, contains_restricted, date_of_birth_raw, checkout_key, delivery_zone=delivery_zone, delivery_fee=delivery_fee, delivery_uncovered=delivery_uncovered
             ))
+
+        # Stock re-check, fresh from the database: the cart may hold
+        # more than is on hand if stock dropped after the item was
+        # added. The order is refused rather than oversold.
+        stock_problems = _cart_stock_problems(items)
+        if stock_problems:
+            for product, wanted, available in stock_problems:
+                if available == 0:
+                    messages.error(
+                        request,
+                        f'{product.name} is no longer available — '
+                        'please remove it from your cart.')
+                else:
+                    messages.error(
+                        request,
+                        f'Only {available} of {product.name} left in '
+                        f'stock — you asked for {wanted}. Please update '
+                        'your cart.')
+            return redirect('cart:cart')
 
         try:
             if effective_date_of_birth and request.user.is_authenticated:

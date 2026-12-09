@@ -15,12 +15,35 @@
   <!-- Filters -->
   <form method="get" class="filters-bar" action="{{ request.path }}">
     <label for="q">Search</label>
-    <input type="search" name="q" id="q" value="{{ search_query }}" placeholder="Name or brand">
+    <input type="search" name="q" id="q" value="{{ search_query }}" placeholder="Name or brand" list="search-suggestions" autocomplete="off" data-autocomplete-url="{% url 'products:autocomplete' %}">
+    <datalist id="search-suggestions"></datalist>
+    <label for="brand">Brand</label>
+    <select name="brand" id="brand">
+      <option value="">All brands</option>
+      {% for b in brands %}
+      <option value="{{ b }}"{% if brand == b %} selected{% endif %}>{{ b }}</option>
+      {% endfor %}
+    </select>
     <label for="min_price">Min ₹</label>
     <input type="number" name="min_price" id="min_price" value="{{ min_price }}" min="0" step="0.01" placeholder="0">
     <label for="max_price">Max ₹</label>
     <input type="number" name="max_price" id="max_price" value="{{ max_price }}" min="0" step="0.01" placeholder="Any">
+    <label for="availability">Availability</label>
+    <select name="availability" id="availability">
+      <option value="in"{% if availability == 'in' %} selected{% endif %}>In stock</option>
+      <option value="all"{% if availability == 'all' %} selected{% endif %}>Include out of stock</option>
+    </select>
+    <label for="sort">Sort by</label>
+    <select name="sort" id="sort">
+      <option value="name"{% if sort == 'name' %} selected{% endif %}>Name (A–Z)</option>
+      <option value="price_asc"{% if sort == 'price_asc' %} selected{% endif %}>Price: low to high</option>
+      <option value="price_desc"{% if sort == 'price_desc' %} selected{% endif %}>Price: high to low</option>
+      <option value="newest"{% if sort == 'newest' %} selected{% endif %}>Newest first</option>
+    </select>
     <button type="submit" class="btn btn-primary">Apply</button>
+    {% if search_query or brand or min_price or max_price or availability == 'all' or sort != 'name' %}
+    <a href="{{ request.path }}" class="btn btn-secondary">Clear filters</a>
+    {% endif %}
   </form>
 
   <!-- Category tabs matching Homepage structure -->

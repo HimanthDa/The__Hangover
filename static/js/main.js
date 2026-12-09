@@ -230,3 +230,41 @@
     });
   }
 })();
+
+  // Search autocomplete (Phase 5): suggestions from the shop's own
+  // catalogue, shown in the search input's datalist. Fires after a
+  // short pause so typing does not hammer the server.
+  var searchInput = document.getElementById('q');
+  if (searchInput && searchInput.dataset.autocompleteUrl) {
+    var datalist = document.getElementById('search-suggestions');
+    var suggestTimer = null;
+    searchInput.addEventListener('input', function () {
+      var q = searchInput.value.trim();
+      if (suggestTimer) {
+        clearTimeout(suggestTimer);
+      }
+      if (q.length < 2 || !datalist) {
+        if (datalist) {
+          datalist.innerHTML = '';
+        }
+        return;
+      }
+      suggestTimer = setTimeout(function () {
+        fetch(searchInput.dataset.autocompleteUrl + '?q=' + encodeURIComponent(q))
+          .then(function (response) { return response.json(); })
+          .then(function (data) {
+            datalist.innerHTML = '';
+            (data.suggestions || []).forEach(function (s) {
+              var option = document.createElement('option');
+              option.value = s.name;
+              option.label = s.brand;
+              datalist.appendChild(option);
+            });
+          })
+          .catch(function () {
+            // Suggestions are a convenience; a failed lookup must
+            // never break the search box itself.
+          });
+      }, 250);
+    });
+  }

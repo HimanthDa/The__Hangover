@@ -13,6 +13,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from .models import Payment, PaymentAttempt, PaymentEvent, Refund
@@ -128,6 +129,35 @@ def get_payment_qr_data_uri(payment):
     return f"data:image/png;base64,{qr_b64}"
 
 
+def _decrement_stock(order):
+    """Take the ordered quantities out of the counted stock.
+
+    Runs only on the single transition to paid, so a successful
+    order updates inventory exactly once. Products with an unknown
+    stock (stock_quantity blank) are untouched. The update is
+    guarded so stock can never go below zero: if another order took
+    the last units first, the shortfall is recorded in the audit
+    trail instead of driving the count negative.
+    Returns a list of shortfall notes, empty when all went through.
+    """
+    from products.models import Product
+
+    shortfalls = []
+    for item in order.items.select_related('product').all():
+        product = item.product
+        if product is None or product.stock_quantity is None:
+            continue
+        updated = Product.objects.filter(
+            pk=product.pk,
+            stock_quantity__gte=item.quantity,
+        ).update(stock_quantity=F('stock_quantity') - item.quantity)
+        if updated == 0:
+            shortfalls.append(
+                f'{product.name}: wanted {item.quantity}, only '
+                f'{product.stock_quantity} in stock at confirmation.')
+    return shortfalls
+
+
 def mark_payment_paid(payment, verified_reference, actor=''):
     """Mark a payment paid after verification. Idempotent and atomic.
 
@@ -158,6 +188,11 @@ def mark_payment_paid(payment, verified_reference, actor=''):
         if order.status in ('awaiting_payment', 'pending'):
             order.status = 'confirmed'
             order.save(update_fields=['status', 'updated_at'])
+        shortfalls = _decrement_stock(order)
+        if shortfalls:
+            _log_event(locked, 'paid', 'paid', actor=actor,
+                       note='Stock shortfall at confirmation: '
+                            + '; '.join(shortfalls))
     return True
 
 

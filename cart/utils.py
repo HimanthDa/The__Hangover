@@ -21,14 +21,40 @@ def save_cart(request, cart):
     request.session.modified = True
 
 
+def clamp_to_stock(product, quantity):
+    """How many units of this product may be in the cart at most.
+
+    Returns None when the stock is unknown (stock_quantity blank) —
+    the store has not counted this product, so orders are not limited
+    by it. Otherwise the counted stock on hand.
+    """
+    if product.stock_quantity is None:
+        return None
+    return max(0, product.stock_quantity)
+
+
 def add_to_cart(request, product_id, quantity=1):
-    """Add or update quantity for a product in cart."""
+    """Add or update quantity for a product in cart.
+
+    Refuses products that cannot be bought (inactive, out of stock,
+    or counted stock at zero) and never lets the cart hold more than
+    the counted stock. Returns True when at least one unit was added.
+    """
     try:
-        product = Product.objects.get(pk=product_id, in_stock=True)
+        product = Product.objects.get(pk=product_id)
     except Product.DoesNotExist:
+        return False
+    if not product.is_available:
         return False
     cart = get_cart(request)
     pid = str(product.id)
+    existing = cart.get(pid, {}).get('quantity', 0) if isinstance(
+        cart.get(pid), dict) else 0
+    limit = clamp_to_stock(product, quantity)
+    if limit is not None:
+        quantity = min(quantity, limit - existing)
+        if quantity <= 0:
+            return False
     if pid in cart:
         cart[pid]['quantity'] += quantity
     else:
@@ -60,7 +86,11 @@ def add_to_cart(request, product_id, quantity=1):
 
 
 def update_cart_item(request, product_id, quantity):
-    """Set quantity for a cart item. Remove if quantity <= 0."""
+    """Set quantity for a cart item. Remove if quantity <= 0.
+
+    Clamps to the counted stock when the product has one, so the
+    cart can never hold more than is on hand.
+    """
     cart = get_cart(request)
     pid = str(product_id)
     if pid not in cart:
@@ -68,6 +98,18 @@ def update_cart_item(request, product_id, quantity):
     if quantity <= 0:
         del cart[pid]
     else:
+        try:
+            product = Product.objects.get(pk=product_id)
+        except Product.DoesNotExist:
+            product = None
+        if product is not None:
+            limit = clamp_to_stock(product, quantity)
+            if limit is not None:
+                quantity = min(quantity, limit)
+                if quantity <= 0:
+                    del cart[pid]
+                    save_cart(request, cart)
+                    return
         cart[pid]['quantity'] = quantity
     save_cart(request, cart)
 

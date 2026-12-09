@@ -33,18 +33,20 @@ def _static_page(request, template, title, description):
 def home(request):
     """Home page with banner, featured drinks and category cards."""
     featured_products = Product.objects.filter(
-        in_stock=True,
+        is_active=True, in_stock=True,
     ).select_related('category').order_by('-featured', 'name')[:8]
 
     category_counts = {
         'soft_cold': Product.objects.filter(
-            category__slug__in=['soft-drinks', 'cold-drinks'], in_stock=True
+            category__slug__in=['soft-drinks', 'cold-drinks'],
+            is_active=True, in_stock=True
         ).count(),
         'tea_coffee': Product.objects.filter(
-            category__slug__in=['tea', 'coffee'], in_stock=True
+            category__slug__in=['tea', 'coffee'],
+            is_active=True, in_stock=True
         ).count(),
         'wines': Product.objects.filter(
-            category__slug='wines', in_stock=True
+            category__slug='wines', is_active=True, in_stock=True
         ).count(),
     }
 

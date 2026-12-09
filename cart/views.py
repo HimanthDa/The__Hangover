@@ -11,7 +11,10 @@ from django.contrib import messages
 from products.models import Product
 from accounts.models import CustomerProfile
 from .models import CartHistory
-from .utils import get_cart_items, add_to_cart, update_cart_item, remove_from_cart
+from .utils import (
+    get_cart_items, add_to_cart, update_cart_item, remove_from_cart,
+    clamp_to_stock, get_cart,
+)
 
 
 def _known_underage_for_wine(user):
@@ -29,7 +32,7 @@ def cart_view(request):
     items = get_cart_items(request)
     subtotal = sum(item['line_total'] for item in items)
     recommended_products = Product.objects.filter(
-        in_stock=True,
+        is_active=True, in_stock=True,
     ).select_related('category').order_by('-featured', 'name')[:4]
     return render(request, 'cart/cart.html', {
         'cart_items': items,
@@ -53,8 +56,24 @@ def cart_add(request, product_id):
         messages.warning(request, f'You can add at most {max_quantity} of one item at a time.')
     product = get_object_or_404(Product, pk=product_id)
 
+    # Stock limit: never add more than the counted stock on hand.
+    # add_to_cart enforces the same limit as a backstop; the warning
+    # here tells the customer why fewer units were added.
+    already_in_cart = 0
+    cart = get_cart(request)
+    if isinstance(cart.get(str(product_id)), dict):
+        already_in_cart = cart[str(product_id)].get('quantity', 0)
+    limit = clamp_to_stock(product, quantity)
+    addable = quantity if limit is None else max(0, limit - already_in_cart)
+
     if add_to_cart(request, product_id, quantity):
-        messages.success(request, 'Item added to cart.')
+        if addable < quantity:
+            messages.warning(
+                request,
+                f'Only {addable} more of {product.name} could be added — '
+                f'that is all that is left in stock.')
+        else:
+            messages.success(request, 'Item added to cart.')
     else:
         messages.error(request, 'Product not found or out of stock.')
     # Redirect back to referrer or product detail
@@ -75,6 +94,16 @@ def cart_update(request, product_id):
     if quantity > max_quantity:
         quantity = max_quantity
         messages.warning(request, f'You can add at most {max_quantity} of one item at a time.')
+    # Stock limit: the cart can never hold more than is on hand.
+    product = Product.objects.filter(pk=product_id).first()
+    if product is not None and quantity > 0:
+        limit = clamp_to_stock(product, quantity)
+        if limit is not None and quantity > limit:
+            quantity = limit
+            messages.warning(
+                request,
+                f'Only {limit} of {product.name} left in stock — '
+                'quantity updated to what is available.')
     update_cart_item(request, product_id, quantity)
     messages.info(request, 'Cart updated.')
     return redirect('cart:cart')
@@ -106,7 +135,7 @@ def cart_history_readd(request, history_id):
     """Re-add an item from cart history back into current active cart."""
     item = get_object_or_404(CartHistory, id=history_id, user=request.user)
 
-    if item.product and item.product.in_stock:
+    if item.product and item.product.is_available:
         add_to_cart(request, item.product.id, item.quantity)
         messages.success(request, f'Added {item.product.name} (x{item.quantity}) back to your cart.')
     else:

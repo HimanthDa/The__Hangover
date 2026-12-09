@@ -40,7 +40,7 @@ class ProductSitemap(Sitemap):
     priority = 0.6
 
     def items(self):
-        return Product.objects.filter(in_stock=True)
+        return Product.objects.filter(is_active=True, in_stock=True)
 
     def location(self, obj):
         return reverse('products:detail', args=[obj.slug])

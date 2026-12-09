@@ -21,24 +21,31 @@
         {{ product.brand }} · {{ product.category.name }}
         {% if product.country_of_origin %} · {{ product.country_of_origin }}{% endif %}
         {% if product.alcohol_percentage %} · {{ product.alcohol_percentage }}% ABV{% endif %}
+        {% if product.sku %} · SKU {{ product.sku }}{% endif %}
       </p>
-      <p class="product-detail-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.volume %} · {{ product.volume }}{% endif %}</p>
-      {% if product.in_stock %}
-        <p class="product-detail-stock">In stock</p>
+      <p class="product-detail-price">₹{{ product.price|floatformat:0|intcomma }}{% if product.package_display %} · {{ product.package_display }}{% endif %}</p>
+      {% if product.is_available %}
+        {% if product.is_low_stock %}
+          <p class="product-detail-stock" style="color: var(--color-error);">Only {{ product.stock_quantity }} left in stock</p>
+        {% else %}
+          <p class="product-detail-stock">In stock</p>
+        {% endif %}
       {% else %}
         <p class="product-detail-stock" style="color: var(--color-error);">Currently out of stock</p>
       {% endif %}
       <p>{{ product.description }}</p>
 
+      {% if product.is_available %}
       <div class="product-detail-add">
         <form action="{% url 'cart:add' product.id %}" method="post" style="display:flex;align-items:center;gap:0.75rem;">
           {% csrf_token %}
           <label for="qty">Quantity:</label>
-          <input type="number" name="quantity" id="qty" value="1" min="1" class="quantity-input">
+          <input type="number" name="quantity" id="qty" value="1" min="1"{% if product.stock_quantity %} max="{{ product.stock_quantity }}"{% endif %} class="quantity-input">
           <input type="hidden" name="next" value="{{ request.get_full_path }}">
           <button type="submit" class="btn btn-primary">Add to Cart</button>
         </form>
       </div>
+      {% endif %}
 
       {% if product.ingredients %}
       <div class="product-detail-section">
@@ -52,7 +59,65 @@
         <p>{{ product.history|linebreaksbr }}</p>
       </div>
       {% endif %}
+
+      {% comment %}Specifications: only details the store has
+      actually supplied are shown. Nothing here is invented.{% endcomment %}
+      {% if product.subcategory or product.variant or product.package_display or product.flavour or product.sugar_info or product.packaging_type or product.manufacturer or product.tea_type or product.bean_variety or product.roast_level or product.grind_type or product.caffeine_info or product.storage_instructions or product.preparation_instructions or product.nutritional_info or product.brewing_recommendations %}
+      <div class="product-detail-section">
+        <h2>Specifications</h2>
+        <dl class="product-specs">
+          {% if product.subcategory %}<dt>Subcategory</dt><dd>{{ product.subcategory }}</dd>{% endif %}
+          {% if product.variant %}<dt>Variant</dt><dd>{{ product.variant }}</dd>{% endif %}
+          {% if product.package_display %}<dt>Pack size</dt><dd>{{ product.package_display }}</dd>{% endif %}
+          {% if product.flavour %}<dt>Flavour</dt><dd>{{ product.flavour }}</dd>{% endif %}
+          {% if product.sugar_info %}<dt>Sugar</dt><dd>{{ product.sugar_info }}</dd>{% endif %}
+          {% if product.packaging_type %}<dt>Packaging</dt><dd>{{ product.packaging_type }}</dd>{% endif %}
+          {% if product.manufacturer %}<dt>Manufacturer</dt><dd>{{ product.manufacturer }}</dd>{% endif %}
+          {% if product.tea_type %}<dt>Tea type</dt><dd>{{ product.tea_type }}</dd>{% endif %}
+          {% if product.bean_variety %}<dt>Bean variety</dt><dd>{{ product.bean_variety }}</dd>{% endif %}
+          {% if product.roast_level %}<dt>Roast level</dt><dd>{{ product.roast_level }}</dd>{% endif %}
+          {% if product.grind_type %}<dt>Grind</dt><dd>{{ product.grind_type }}</dd>{% endif %}
+          {% if product.caffeine_info %}<dt>Caffeine</dt><dd>{{ product.caffeine_info }}</dd>{% endif %}
+          {% if product.storage_instructions %}<dt>Storage</dt><dd>{{ product.storage_instructions|linebreaksbr }}</dd>{% endif %}
+          {% if product.preparation_instructions %}<dt>Preparation</dt><dd>{{ product.preparation_instructions|linebreaksbr }}</dd>{% endif %}
+          {% if product.nutritional_info %}<dt>Nutrition</dt><dd>{{ product.nutritional_info|linebreaksbr }}</dd>{% endif %}
+          {% if product.brewing_recommendations %}<dt>Brewing</dt><dd>{{ product.brewing_recommendations|linebreaksbr }}</dd>{% endif %}
+        </dl>
+      </div>
+      {% endif %}
+
+      <div class="product-detail-section">
+        <h2>Delivery</h2>
+        <form method="get" action="{{ request.path }}" class="delivery-check-form">
+          <label for="pin">Check delivery to your PIN code:</label>
+          <input type="text" name="pin" id="pin" value="{{ delivery_info.pin|default:'' }}" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="141001">
+          <button type="submit" class="btn btn-secondary">Check</button>
+        </form>
+        {% if delivery_info %}
+          {% if delivery_info.error %}
+            <p>{{ delivery_info.error }}</p>
+          {% elif delivery_info.zone %}
+            <p>Delivery to {{ delivery_info.pin }}: {{ delivery_info.zone.name }} —
+              {% if delivery_info.fee %}₹{{ delivery_info.fee|floatformat:0 }} delivery charge{% else %}free delivery{% endif %}.
+              {% if delivery_info.zone.delivery_time_text %}Estimated: {{ delivery_info.zone.delivery_time_text }}.{% endif %}</p>
+          {% else %}
+            <p>We do not have a delivery zone for PIN {{ delivery_info.pin }} yet — you can still order, and the store will confirm delivery with you afterwards.</p>
+          {% endif %}
+        {% endif %}
+        <p><a href="{% url 'policies:detail' slug='shipping-policy' %}">Shipping policy</a> · <a href="{% url 'policies:detail' slug='return-and-refund-policy' %}">Returns &amp; refunds</a></p>
+      </div>
     </div>
   </article>
+
+  {% if related_products %}
+  <section class="related-products">
+    <h2>You may also like</h2>
+    <div class="product-grid">
+      {% for product in related_products %}
+        {% include 'includes/product_card.html' %}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
 </div>
 {% endblock %}

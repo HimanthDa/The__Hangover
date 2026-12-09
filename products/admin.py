@@ -17,13 +17,18 @@ class CategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ('thumb', 'name', 'brand', 'category', 'price', 'in_stock', 'is_restricted', 'featured', 'created_at')
+    list_display = ('thumb', 'name', 'brand', 'category', 'sku', 'price',
+                    'stock_quantity', 'in_stock', 'is_active',
+                    'is_restricted', 'featured', 'created_at')
     # is_restricted is deliberately NOT list-editable: it drives the
     # age gate, and a misclick in the list could unrestrict a wine.
-    # It is edited in the form, one product at a time.
-    list_editable = ('price', 'in_stock', 'featured')
-    list_filter = ('category', 'featured', 'in_stock', 'is_restricted')
-    search_fields = ('name', 'brand', 'description')
+    # It is edited in the form, one product at a time. Stock and
+    # active status are safe to edit in the list.
+    list_editable = ('price', 'stock_quantity', 'in_stock', 'is_active',
+                     'featured')
+    list_filter = ('category', 'featured', 'in_stock', 'is_active',
+                   'is_restricted')
+    search_fields = ('name', 'brand', 'description', 'sku', 'subcategory')
     prepopulated_fields = {'slug': ('name',)}
     list_per_page = 50
     readonly_fields = ('created_at', 'updated_at')
@@ -39,13 +44,30 @@ class ProductAdmin(admin.ModelAdmin):
     fieldsets = (
 
         (None, {
-            'fields': ('name', 'slug', 'category', 'brand', 'price', 'description')
+            'fields': ('name', 'slug', 'category', 'subcategory', 'variant',
+                       'brand', 'price', 'description')
+        }),
+        ('Catalogue', {
+            'fields': ('sku', 'package_size', 'net_quantity',
+                       'quantity_unit', 'flavour', 'sugar_info',
+                       'packaging_type', 'manufacturer',
+                       'country_of_origin', 'alcohol_percentage')
+        }),
+        ('Tea & Coffee', {
+            'fields': ('tea_type', 'bean_variety', 'roast_level',
+                       'grind_type', 'caffeine_info',
+                       'brewing_recommendations')
         }),
         ('Details', {
-            'fields': ('ingredients', 'history', 'country_of_origin', 'alcohol_percentage')
+            'fields': ('ingredients', 'history', 'storage_instructions',
+                       'preparation_instructions', 'nutritional_info')
         }),
-        ('Media & Status', {
-            'fields': ('image', 'featured', 'in_stock', 'is_restricted')
+        ('Stock & Status', {
+            'fields': ('stock_quantity', 'in_stock', 'is_active',
+                       'featured', 'is_restricted')
+        }),
+        ('Media', {
+            'fields': ('image',)
         }),
         ('Timestamps', {
             'fields': ('created_at', 'updated_at')

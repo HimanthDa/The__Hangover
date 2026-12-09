@@ -1845,3 +1845,77 @@ body.age-gate-open {
 .payment-status--pending, .payment-status--processing { background: #fff3cd; color: #664d03; }
 .payment-status--failed, .payment-status--expired, .payment-status--cancelled { background: #fdecea; color: #b3261e; }
 .payment-status--refunded, .payment-status--partially_refunded { background: #e8f0fe; color: #174ea6; }
+
+/* --- Phase 5: product cards, specifications, delivery check --- */
+.product-card-stock {
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+  color: var(--color-text-muted);
+}
+
+.product-card-stock-low {
+  color: var(--color-error);
+}
+
+.product-card-stock-out {
+  color: var(--color-error);
+}
+
+.product-card-details {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-wine-dark);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.product-specs {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.4rem 1.25rem;
+  margin: 0;
+}
+
+.product-specs dt {
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.product-specs dd {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.delivery-check-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.delivery-check-form input {
+  width: 9rem;
+  padding: 0.5rem;
+  border: 1px solid var(--color-cream-dark);
+  border-radius: var(--radius);
+  font-size: 1rem;
+}
+
+.related-products {
+  margin-top: 3rem;
+}
+
+.related-products h2 {
+  margin-bottom: 1.25rem;
+}
+
+/* Detail image zoom on hover (subtle; disabled for reduced motion). */
+.product-detail-image {
+  transition: transform 0.25s ease;
+}
+
+.product-detail-image-wrap:hover .product-detail-image {
+  transform: scale(1.04);
+}
