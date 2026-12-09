@@ -103,12 +103,15 @@ class ProductFieldTests(TestCase):
 class CataloguePreservationTests(TestCase):
     """The migration must not change the 53 seeded products."""
 
-    def test_seed_still_53_products_prices_unchanged(self):
+    def test_seed_still_53_products_at_category_averages(self):
         call_command('seed_products')
         self.assertEqual(Product.objects.count(), 53)
         self.assertEqual(Product.objects.filter(is_active=True).count(), 53)
         cola = Product.objects.get(slug='classic-cola')
-        self.assertEqual(cola.price, Decimal('359.00'))
+        # Prices were repriced to per-category averages on 9 Dec 2026:
+        # Classic Cola is a soft drink, so it is now the soft-drink
+        # average (Rs.354) instead of the old Rs.359.
+        self.assertEqual(cola.price, Decimal('354.00'))
         self.assertIsNone(cola.stock_quantity)
         self.assertEqual(cola.sku, f'THG-SOF-{cola.pk:04d}')
 
