@@ -41,4 +41,10 @@ class PolicyPageTests(TestCase):
     def test_shipping_policy_states_the_truth(self):
         response = self.client.get(reverse('policies:detail', args=['shipping-policy']))
         self.assertContains(response, 'delivery zone')
-        self.assertContains(response, 'no delivery charge is added')
+        # Wording updated by migration 0003: a zone's delivery charge
+        # (if any) is shown before the order is placed and added to
+        # the total — the old "no delivery charge is added" no longer
+        # matches the policy.
+        self.assertContains(
+            response,
+            'delivery charge (if any) is shown before the order is placed')
