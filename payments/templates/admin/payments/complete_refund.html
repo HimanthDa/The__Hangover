@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<p>Enter the refund reference the bank or provider gave for each refund, if there is one. Leave it blank where no real reference exists — a reference is never invented. Completing the refund is what records the money as returned; the reference itself is only a record.</p>
+<ul>
+  {% for refund in refunds %}
+  <li>{{ refund.refund_id }} — order #{{ refund.order_id }} — ₹{{ refund.approved_amount|default:refund.requested_amount }} — {{ refund.get_status_display }}</li>
+  {% endfor %}
+</ul>
+<form method="post" action="?ids={{ ids }}">{% csrf_token %}
+{{ form.as_p }}
+<input type="submit" value="Mark as COMPLETED" class="default">
+<a href="{% url 'admin:payments_refund_changelist' %}" class="button cancel-link">Cancel</a>
+</form>
+{% endblock %}

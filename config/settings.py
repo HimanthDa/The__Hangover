@@ -272,6 +272,18 @@ REAL_UPI_QR_STATIC_PATH = os.environ.get(
 REAL_UPI_ENABLED = os.environ.get(
     'REAL_UPI_ENABLED', '').strip().lower() in ('1', 'true', 'yes')
 PAYMENTS_QR_EXPIRY_MINUTES = int(os.environ.get('PAYMENTS_QR_EXPIRY_MINUTES', '30'))
+# PAYMENT_VERIFICATION_NOTE: what customers are told about manual UTR
+# verification on the payment page. It must stay honest: verification
+# is done by a person checking the merchant account, so this wording
+# promises no time and no automatic confirmation. Change the text
+# (for example to add real service hours) with the
+# PAYMENT_VERIFICATION_NOTE environment variable — no code change.
+PAYMENT_VERIFICATION_NOTE = os.environ.get(
+    'PAYMENT_VERIFICATION_NOTE',
+    'Verification is manual: a member of the store team checks your '
+    'transaction reference against the merchant account. Use the '
+    '"Check Payment Status" button on this page to see the result, '
+    'or write to support@thehangover.in with your order number.')
 PAYMENTS_MAX_QUANTITY_PER_ITEM = int(os.environ.get('PAYMENTS_MAX_QUANTITY_PER_ITEM', '10'))
 
 # Age restriction: the minimum age for restricted products (wine).

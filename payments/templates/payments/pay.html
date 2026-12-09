@@ -54,9 +54,54 @@
         <h3 style="margin-bottom: 0.5rem;">Refunds for this payment</h3>
         <ul>
           {% for refund in refunds %}
-          <li>₹{{ refund.requested_amount }} — {{ refund.get_status_display }}{% if refund.approved_amount %} (approved ₹{{ refund.approved_amount }}){% endif %} · {{ refund.requested_at|date:"M d, Y" }}</li>
+          <li>₹{{ refund.requested_amount }} — {{ refund.get_status_display }}{% if refund.approved_amount %} (approved ₹{{ refund.approved_amount }}){% endif %}{% if refund.provider_refund_ref %} · Refund reference: {{ refund.provider_refund_ref }}{% endif %} · {{ refund.requested_at|date:"M d, Y" }}</li>
           {% endfor %}
         </ul>
+        {% endif %}
+      {% elif payment.status == 'refunded' %}
+        <div style="text-align: center; padding: 1rem 0;">
+          <h2 style="color: #2e7d32;">Payment refunded</h2>
+          <p style="color: #555;">Refunded amount: <strong>₹{{ payment.refunded_amount }}</strong> of ₹{{ payment.amount }}{% if payment.verified_reference %} · Original payment reference: {{ payment.verified_reference }}{% endif %}</p>
+          <p style="color: #555;">No further payment is needed for this order. If you think this is a mistake, write to <a href="mailto:support@thehangover.in">support@thehangover.in</a> with your order number.</p>
+          <div style="margin-top: 1.5rem; display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
+            <a href="{% url 'orders:detail' order.id %}" class="btn btn-primary">Back to Order</a>
+            <a href="{% url 'main:home' %}" class="btn btn-secondary">Continue Shopping</a>
+          </div>
+        </div>
+        {% if refunds %}
+        <hr style="border: none; border-top: 1px solid #eee; margin: 1.5rem 0;">
+        <h3 style="margin-bottom: 0.5rem;">Refunds for this payment</h3>
+        <ul>
+          {% for refund in refunds %}
+          <li>₹{{ refund.requested_amount }} — {{ refund.get_status_display }}{% if refund.approved_amount %} (approved ₹{{ refund.approved_amount }}){% endif %}{% if refund.provider_refund_ref %} · Refund reference: {{ refund.provider_refund_ref }}{% endif %} · {{ refund.requested_at|date:"M d, Y" }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      {% elif payment.status == 'partially_refunded' %}
+        <div style="text-align: center; padding: 1rem 0;">
+          <h2 style="color: #2e7d32;">Payment verified — partially refunded</h2>
+          <p style="color: #555;">Reference: <strong>{{ payment.verified_reference }}</strong></p>
+          <p style="color: #555;">Amount paid: ₹{{ payment.verified_amount|default:payment.amount }}{% if payment.paid_at %} · Verified on {{ payment.paid_at|date:"M d, Y H:i" }}{% endif %}</p>
+          <p style="color: #555;">Refunded so far: <strong>₹{{ payment.refunded_amount }}</strong> of ₹{{ payment.amount }}. Your order #{{ order.id }} is confirmed.</p>
+          <div style="margin-top: 1.5rem; display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
+            <a href="{% url 'orders:receipt' order.id %}" class="btn btn-primary">View &amp; Print Receipt</a>
+            <a href="{% url 'orders:detail' order.id %}" class="btn btn-primary">Track Order</a>
+          </div>
+        </div>
+        {% if refunds %}
+        <hr style="border: none; border-top: 1px solid #eee; margin: 1.5rem 0;">
+        <h3 style="margin-bottom: 0.5rem;">Refunds for this payment</h3>
+        <ul>
+          {% for refund in refunds %}
+          <li>₹{{ refund.requested_amount }} — {{ refund.get_status_display }}{% if refund.approved_amount %} (approved ₹{{ refund.approved_amount }}){% endif %}{% if refund.provider_refund_ref %} · Refund reference: {{ refund.provider_refund_ref }}{% endif %} · {{ refund.requested_at|date:"M d, Y" }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if refundable and refundable > 0 %}
+        <hr style="border: none; border-top: 1px solid #eee; margin: 1.5rem 0;">
+        <h3 style="margin-bottom: 0.5rem;">Need a further refund?</h3>
+        <p style="color: #666; font-size: 0.95rem;">Up to ₹{{ refundable }} can still be refunded for this payment. The store reviews every request — a request does not move money by itself.</p>
+        <p><a href="{% url 'payments:request_refund' payment.uuid %}" class="btn btn-secondary">Request a Refund</a></p>
         {% endif %}
       {% elif payment.status == 'failed' %}
         <p style="color: #b3261e;">This payment failed{% if payment.failure_reason %}: {{ payment.failure_reason }}{% endif %}.</p>
@@ -81,20 +126,20 @@
         <p><strong>Reference submitted — pending verification.</strong></p>
         <p style="color: #555;">Order #{{ order.id }} · Transaction reference: <strong>{{ payment.customer_reference }}</strong></p>
         <p style="color: #555;">We are checking this reference against our records. Do not pay again for this order until the status changes — if money was debited, a second payment would need to be reconciled and refunded by hand.</p>
+        {% if verification_note %}<p style="color: #555;">{{ verification_note }}</p>{% endif %}
         <form method="post" action="{% url 'payments:check_status' payment.uuid %}">
           {% csrf_token %}
           <button type="submit" class="btn btn-primary">Check Verification Status</button>
         </form>
-      {% elif payment.status == 'processing' %}
-        <p>Your payment is being verified. We check the transaction reference you submitted against our records before confirming the order.</p>
-        {% if payment.customer_reference %}
-        <p style="color: #555;">Transaction reference: <strong>{{ payment.customer_reference }}</strong></p>
-        {% endif %}
-        <p style="color: #555;">Do not pay again for this order until the status changes — a duplicate payment cannot be refunded automatically.</p>
-        <form method="post" action="{% url 'payments:check_status' payment.uuid %}">
-          {% csrf_token %}
-          <button type="submit" class="btn btn-primary">Check Payment Status</button>
-        </form>
+        <details style="margin-top: 1rem;">
+          <summary style="cursor: pointer; color: #555;">Submitted the wrong reference? Correct it</summary>
+          <p style="color: #666; font-size: 0.95rem;">You can correct the reference while it is still waiting for verification. The original reference stays in our records. Do not pay again — correcting the reference is enough.</p>
+          <form method="post" action="{% url 'payments:correct_reference' payment.uuid %}">
+            {% csrf_token %}
+            {{ correct_form.customer_reference }}
+            <button type="submit" class="btn btn-secondary" style="margin-top: 0.5rem;">Correct Reference</button>
+          </form>
+        </details>
       {% else %}
         {% if real_upi %}
         <h3 style="margin-bottom: 0.5rem;">Pay with any UPI app</h3>
@@ -118,6 +163,7 @@
           {{ verify_form.customer_reference }}
           <button type="submit" class="btn btn-secondary" style="margin-top: 0.5rem;">Submit for Verification</button>
         </form>
+        {% if verification_note %}<p style="color: #555; font-size: 0.95rem;">{{ verification_note }}</p>{% endif %}
         {% elif not demo_mode %}
         <p><strong>Live payments are not configured yet.</strong> A payment provider has not been approved or connected for this store. Please contact <a href="mailto:support@thehangover.in">support@thehangover.in</a> about your order #{{ order.id }}.</p>
         {% else %}
@@ -143,6 +189,7 @@
           {{ verify_form.customer_reference }}
           <button type="submit" class="btn btn-secondary" style="margin-top: 0.5rem;">Submit for Verification</button>
         </form>
+        {% if verification_note %}<p style="color: #555; font-size: 0.95rem;">{{ verification_note }}</p>{% endif %}
 
         <hr style="border: none; border-top: 1px solid #eee; margin: 1.5rem 0;">
         <h3 style="margin-bottom: 0.5rem;">Demo controls</h3>

@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<p>Enter the amount actually received for each payment. It must equal the payment amount — a mismatch is refused and that payment is left waiting for verification. The pre-filled amount is the expected amount; change it only when the amount received differs.</p>
+<ul>
+  {% for payment in payments %}
+  <li>{{ payment.provider_order_ref }} — order #{{ payment.order_id }} — expected ₹{{ payment.amount }} — {{ payment.get_status_display }}{% if payment.customer_reference %} — submitted reference {{ payment.customer_reference }}{% endif %}</li>
+  {% endfor %}
+</ul>
+<form method="post" action="?ids={{ ids }}">{% csrf_token %}
+{{ form.as_p }}
+<input type="submit" value="Mark as PAID" class="default">
+<a href="{% url 'admin:payments_payment_changelist' %}" class="button cancel-link">Cancel</a>
+</form>
+{% endblock %}

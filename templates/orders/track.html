@@ -37,7 +37,7 @@
 
     {% if payment %}
     <p><strong>Payment:</strong> {{ payment.get_status_display }}
-      {% if payment.status in 'pending processing submitted' %}
+      {% if payment.status in 'pending submitted' %}
       · <a href="{% url 'payments:pay' payment.uuid %}">Continue to Payment</a>
       {% elif payment.status in 'failed expired' %}
       · <a href="{% url 'orders:confirmation' order.id %}">Try a New Payment</a>

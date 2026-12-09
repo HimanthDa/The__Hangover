@@ -123,6 +123,51 @@ class CheckStatusLimitTests(TestCase):
         self.assertContains(response, 'Too many status checks')
 
 
+class UtrSubmitRateLimitTests(TestCase):
+    """Phase 2.2: UTR submission has the same 10/min/IP limit as the
+    status check, so the reference form cannot be hammered."""
+
+    def setUp(self):
+        cache.clear()
+        self.client = Client()
+        category = Category.objects.create(
+            name='Soft Drinks', slug='soft-drinks')
+        self.product = Product.objects.create(
+            category=category, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola')
+
+    def test_eleventh_utr_submission_is_refused(self):
+        payment = _checkout(self.client, self.product)
+        url = reverse('payments:submit_reference', args=[payment.uuid])
+        # Invalid references still count: the limit guards the
+        # endpoint, not just successful submissions.
+        for _ in range(10):
+            response = self.client.post(
+                url, {'customer_reference': 'ABC'})
+            self.assertEqual(response.status_code, 302)
+        response = self.client.post(
+            url, {'customer_reference': 'ABC'}, follow=True)
+        self.assertContains(response, 'Too many reference submissions')
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'pending')
+
+    def test_eleventh_utr_correction_is_refused(self):
+        from payments.services import request_manual_verification
+        payment = _checkout(self.client, self.product)
+        request_manual_verification(
+            payment, '123456789012', actor='guest')
+        url = reverse('payments:correct_reference', args=[payment.uuid])
+        for _ in range(10):
+            response = self.client.post(
+                url, {'customer_reference': 'ABC'})
+            self.assertEqual(response.status_code, 302)
+        response = self.client.post(
+            url, {'customer_reference': 'ABC'}, follow=True)
+        self.assertContains(response, 'Too many reference submissions')
+        payment.refresh_from_db()
+        self.assertEqual(payment.customer_reference, '123456789012')
+
+
 def _make_order(email='buyer@example.com', total=100):
     return Order.objects.create(
         email=email, first_name='T', last_name='B',
@@ -156,10 +201,16 @@ class PaymentOwnershipTests(TestCase):
         self.assertRedirects(response, reverse('main:home'))
 
     def test_webhook_always_declines(self):
+        # No provider is configured: the placeholder declines every
+        # event with 503, the same status webhooks.py returns. The
+        # view used to answer 404 for the same situation; the two
+        # are now consistent (Phase 4.3 cleanup).
         response = self.client.post(reverse('payments:webhook'), {})
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 503)
+        self.assertContains(
+            response, 'No payment provider is configured.', status_code=503)
         response = self.client.get(reverse('payments:webhook'))
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 503)
 
 
 class OrderDetailOwnershipTests(TestCase):

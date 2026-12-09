@@ -16,13 +16,20 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
-from .models import Payment, PaymentAttempt, PaymentEvent, Refund
+from .models import (
+    PAYMENT_FINAL_STATUSES,
+    PAYMENT_VERIFIED_STATUSES,
+    Payment,
+    PaymentAttempt,
+    PaymentEvent,
+    Refund,
+)
 
 logger = logging.getLogger(__name__)
 
 DEMO_PROVIDER = 'demo'
-FINAL_STATUSES = {'paid', 'failed', 'expired', 'cancelled', 'refunded'}
-OPEN_STATUSES = {'pending', 'submitted', 'processing'}
+FINAL_STATUSES = set(PAYMENT_FINAL_STATUSES)
+OPEN_STATUSES = {'pending', 'submitted'}
 
 
 def is_demo_mode():
@@ -215,6 +222,11 @@ def mark_payment_paid(payment, verified_reference, actor='',
         raise ValueError('A verified payment reference is required.')
     with transaction.atomic():
         locked = Payment.objects.select_for_update().get(pk=payment.pk)
+        if locked.status in PAYMENT_VERIFIED_STATUSES:
+            # Already verified (paid, partly or fully refunded): never
+            # verify the same money twice — that would re-confirm the
+            # order and decrement stock a second time.
+            return False
         if locked.status in FINAL_STATUSES:
             return False
         amount = (
@@ -268,9 +280,16 @@ def mark_payment_paid(payment, verified_reference, actor='',
 
 
 def mark_payment_failed(payment, reason, actor=''):
-    """Mark a payment failed. Idempotent and atomic."""
+    """Mark a payment failed. Idempotent and atomic.
+
+    A verified payment (paid, partly or fully refunded) can never be
+    failed: the money was received, so the refund path is the only
+    way back.
+    """
     with transaction.atomic():
         locked = Payment.objects.select_for_update().get(pk=payment.pk)
+        if locked.status in PAYMENT_VERIFIED_STATUSES:
+            return False
         if locked.status in FINAL_STATUSES:
             return False
         old = locked.status
@@ -291,25 +310,56 @@ def request_manual_verification(payment, customer_reference, actor=''):
 
     This does NOT mark the payment paid. It moves it to 'submitted'
     so an admin can verify the reference against the bank statement.
-    Rejected up front: a reference already submitted for this payment
-    (repeated submission while verification is pending), and a
-    reference already submitted on another payment (one transaction
-    cannot pay for two orders). Rejections are logged in the audit
-    trail so duplicate attempts stay visible for reconciliation.
+    Rejected up front: a reference that is not 12 digits, a reference
+    already submitted for this payment (repeated submission while
+    verification is pending), a reference already submitted on another
+    payment (one transaction cannot pay for two orders), and a
+    submission for an order that already has a verified payment (a
+    second payment for the same order must be reconciled by hand, not
+    collected again). Rejections are logged in the audit trail so
+    duplicate attempts stay visible for reconciliation.
     """
     if not customer_reference or not customer_reference.strip():
         raise ValueError('A transaction reference is required.')
     reference = ''.join(customer_reference.split())[:100]
     try:
+        if not reference.isdigit() or len(reference) != 12:
+            raise ValueError(
+                'Enter the 12-digit UTR from your UPI app. It is the '
+                'number shown next to the payment in your transaction '
+                'history.'
+            )
         with transaction.atomic():
             locked = Payment.objects.select_for_update().get(pk=payment.pk)
             if locked.status in FINAL_STATUSES:
                 return False
-            if locked.status in ('submitted', 'processing'):
+            if locked.status == 'submitted':
                 raise ValueError(
                     'A transaction reference has already been submitted '
                     'for this payment and is being verified. Please wait '
                     'for the result instead of submitting again.'
+                )
+            verified = (
+                Payment.objects.filter(
+                    order_id=locked.order_id,
+                    status__in=PAYMENT_VERIFIED_STATUSES,
+                )
+                .exclude(pk=locked.pk)
+                .values_list('provider_order_ref', flat=True)
+                .first()
+            )
+            if verified:
+                logger.warning(
+                    'Second UTR submission for order %s (already paid '
+                    'through %s)', locked.order_id, verified,
+                )
+                raise ValueError(
+                    'This order already has a verified payment. Do not '
+                    'submit another reference or pay again — if you paid '
+                    'a second time by mistake, write to '
+                    'support@thehangover.in with your order number and '
+                    'both transaction references so the extra payment '
+                    'can be reconciled and refunded.'
                 )
             duplicate = (
                 Payment.objects.filter(customer_reference=reference)
@@ -348,6 +398,87 @@ def request_manual_verification(payment, customer_reference, actor=''):
         # The atomic block rolled back, so the rejection is logged
         # here in its own transaction — otherwise the audit trail
         # would lose the attempt entirely.
+        PaymentEvent.objects.create(
+            payment=payment,
+            old_status=payment.status or '',
+            new_status=payment.status or '',
+            actor=actor or 'customer',
+            note=str(exc)[:255],
+        )
+        raise
+    return True
+
+
+def correct_customer_reference(payment, new_reference, actor=''):
+    """Customer fixes a mistyped UTR while verification is pending.
+
+    Only a payment in 'submitted' can be corrected: nothing has been
+    verified yet, so no money state changes and the customer does not
+    pay again. The original reference is kept in the audit trail (a
+    PaymentEvent note and a PaymentAttempt row) — it is never silently
+    overwritten. The replacement goes through the same 12-digit and
+    duplicate checks as a first submission. Rejections are logged in
+    the audit trail, like first-submission rejections.
+    """
+    if not new_reference or not new_reference.strip():
+        raise ValueError('A transaction reference is required.')
+    reference = ''.join(new_reference.split())[:100]
+    try:
+        if not reference.isdigit() or len(reference) != 12:
+            raise ValueError(
+                'Enter the 12-digit UTR from your UPI app. It is the '
+                'number shown next to the payment in your transaction '
+                'history.'
+            )
+        with transaction.atomic():
+            locked = Payment.objects.select_for_update().get(pk=payment.pk)
+            if locked.status != 'submitted':
+                raise ValueError(
+                    'The transaction reference can only be corrected '
+                    'while the payment is waiting for verification. '
+                    'This payment is no longer waiting — check its '
+                    'status, or write to support@thehangover.in with '
+                    'your order number.'
+                )
+            if locked.customer_reference == reference:
+                raise ValueError(
+                    'That is already the submitted reference for this '
+                    'payment.'
+                )
+            duplicate = (
+                Payment.objects.filter(customer_reference=reference)
+                .exclude(pk=locked.pk)
+                .values_list('provider_order_ref', flat=True)
+                .first()
+            )
+            if duplicate:
+                logger.warning(
+                    'Duplicate UTR %s submitted as a correction on %s '
+                    '(also on %s)',
+                    reference, locked.provider_order_ref, duplicate,
+                )
+                raise ValueError(
+                    'Duplicate reference: this transaction reference was '
+                    'already submitted for another order. Check the '
+                    'reference in your UPI app — if the money was '
+                    'debited, contact support with your order number '
+                    'instead of submitting again.'
+                )
+            old = locked.customer_reference
+            locked.customer_reference = reference
+            locked.save(update_fields=['customer_reference', 'updated_at'])
+            PaymentAttempt.objects.create(
+                payment=locked, attempt_no=_next_attempt_no(locked),
+                status='submitted',
+                note=f'Customer corrected reference {old} to '
+                     f'{reference}.'[:255],
+            )
+            _log_event(locked, 'submitted', 'submitted',
+                       actor=actor or 'customer',
+                       note=f'UTR corrected: {old} -> {reference}.')
+    except ValueError as exc:
+        # Same as request_manual_verification: the atomic block rolled
+        # back, so the rejection is logged in its own transaction.
         PaymentEvent.objects.create(
             payment=payment,
             old_status=payment.status or '',
@@ -549,6 +680,52 @@ def request_refund(payment, user, amount, reason, actor=''):
             note=f'Refund requested: ₹{amount}.',
         )
     return refund
+
+
+def mark_refund_under_review(refund, actor=''):
+    """Admin starts reviewing a refund request.
+
+    Moves a 'requested' refund to 'under_review'. Nothing about the
+    money changes: the request is still undecided, so the customer
+    cannot open a second request for the same payment yet. Returns
+    False when the refund is not awaiting review.
+    """
+    with transaction.atomic():
+        locked_refund = Refund.objects.select_for_update().get(pk=refund.pk)
+        if locked_refund.status != 'requested':
+            return False
+        locked_refund.status = 'under_review'
+        locked_refund.save(update_fields=['status', 'updated_at'])
+        _log_event(
+            locked_refund.payment, locked_refund.payment.status,
+            locked_refund.payment.status, actor=actor,
+            note=f'Refund {locked_refund.refund_id} under review.',
+        )
+    return True
+
+
+def mark_refund_processing(refund, actor=''):
+    """Admin records that an approved refund is being sent.
+
+    Moves an 'approved' refund to 'processing': the money transfer
+    has been started but is not confirmed yet. The amount stays
+    committed to the payment's refunded total. Returns False when
+    the refund is not approved. Completion (or failure) is still
+    recorded through complete_refund / fail_refund.
+    """
+    with transaction.atomic():
+        locked_refund = Refund.objects.select_for_update().get(pk=refund.pk)
+        if locked_refund.status != 'approved':
+            return False
+        locked_refund.status = 'processing'
+        locked_refund.save(update_fields=['status', 'updated_at'])
+        _log_event(
+            locked_refund.payment, locked_refund.payment.status,
+            locked_refund.payment.status, actor=actor,
+            note=f'Refund {locked_refund.refund_id} processing: '
+                 f'₹{locked_refund.approved_amount} being sent.',
+        )
+    return True
 
 
 def approve_refund(refund, amount=None, actor=''):

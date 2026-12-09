@@ -18,6 +18,7 @@ from .models import PAYMENT_STATUSES, Payment, Refund
 from .ratelimit import rate_limit
 from .services import (
     can_access_payment,
+    correct_customer_reference,
     get_payment_qr_data_uri,
     is_demo_mode,
     real_upi_available_for_order,
@@ -27,6 +28,7 @@ from .services import (
     request_refund,
     simulate_payment,
 )
+from .webhooks import handle_provider_webhook
 
 
 def _get_payment_for_request(request, payment_uuid):
@@ -63,6 +65,12 @@ def pay(request, payment_uuid):
         'real_upi': real_upi,
         'real_qr_url': static(qr_path) if real_upi else None,
         'verify_form': ManualVerificationForm(),
+        'correct_form': ManualVerificationForm(),
+        # Honest verification expectation (see settings
+        # PAYMENT_VERIFICATION_NOTE): manual checking by a person,
+        # no promised time, how to check status and reach support.
+        'verification_note': getattr(
+            settings, 'PAYMENT_VERIFICATION_NOTE', ''),
         'attempts': payment.attempts.order_by('-created_at')[:5],
         'checkout_step': 'confirmation' if payment.status == 'paid' else 'payment',
         'refunds': payment.refunds.order_by('-requested_at'),
@@ -95,18 +103,16 @@ def check_status(request, payment_uuid):
             'for verification. We will confirm it once the reference has '
             'been checked.',
         )
-    elif status == 'processing':
-        messages.info(
-            request,
-            'Your payment is being verified. We will confirm it once the '
-            'transaction reference has been checked.',
-        )
     else:
         messages.info(request, 'Payment still pending. No payment received yet.')
     return redirect('payments:pay', payment_uuid=payment.uuid)
 
 
 @require_POST
+@rate_limit(
+    'utr_submit', limit=10, window_seconds=60,
+    message='Too many reference submissions. Please wait a minute and try again.',
+)
 def submit_reference(request, payment_uuid):
     """Customer submits a UPI transaction reference for manual verification."""
     payment = _get_payment_for_request(request, payment_uuid)
@@ -134,6 +140,51 @@ def submit_reference(request, payment_uuid):
             request,
             'Reference received. Your payment is now being verified — '
             'we will confirm your order once the transaction is checked.',
+        )
+    else:
+        messages.info(request, 'This payment is already in a final state.')
+    return redirect('payments:pay', payment_uuid=payment.uuid)
+
+
+@require_POST
+@rate_limit(
+    'utr_submit', limit=10, window_seconds=60,
+    message='Too many reference submissions. Please wait a minute and try again.',
+)
+def correct_reference(request, payment_uuid):
+    """Customer corrects a mistyped UTR while verification is pending.
+
+    Only a payment in 'submitted' can be corrected (see
+    services.correct_customer_reference): nothing has been verified
+    yet, so no money state changes and the customer does not pay
+    again. The original reference stays in the audit trail.
+    """
+    payment = _get_payment_for_request(request, payment_uuid)
+    if payment is None:
+        return redirect('main:home')
+    form = ManualVerificationForm(request.POST)
+    if not form.is_valid():
+        errors = form.errors.get('customer_reference')
+        messages.error(
+            request,
+            errors[0] if errors else
+            'Enter your UPI transaction reference (UTR).',
+        )
+        return redirect('payments:pay', payment_uuid=payment.uuid)
+    try:
+        changed = correct_customer_reference(
+            payment, form.cleaned_data['customer_reference'],
+            actor=request.user.username if request.user.is_authenticated else 'guest',
+        )
+    except ValueError as exc:
+        messages.error(request, str(exc))
+        return redirect('payments:pay', payment_uuid=payment.uuid)
+    if changed:
+        messages.success(
+            request,
+            'Reference corrected. Your payment is still being verified — '
+            'we will confirm your order once the corrected reference '
+            'has been checked.',
         )
     else:
         messages.info(request, 'This payment is already in a final state.')
@@ -171,13 +222,15 @@ def simulate(request, payment_uuid):
 def webhook(request):
     """Provider webhook entry point.
 
-    No live provider is configured, so this always declines. When a
-    provider is approved, verify its signature here (see webhooks.py)
-    and apply the result through apply_provider_success, which checks
-    the amount and currency against the Payment record and is
-    idempotent, so a duplicate webhook cannot double-process a payment.
+    No live provider is configured, so this always declines with the
+    placeholder response from webhooks.handle_provider_webhook (503).
+    When a provider is approved, verify its signature there (see
+    webhooks.py) and apply the result through
+    apply_provider_success, which checks the amount and currency
+    against the Payment record and is idempotent, so a duplicate
+    webhook cannot double-process a payment.
     """
-    raise Http404('No payment provider is configured.')
+    return handle_provider_webhook(request)
 
 
 def request_refund_view(request, payment_uuid):
@@ -232,12 +285,20 @@ def request_refund_view(request, payment_uuid):
     })
 
 
-@login_required(login_url='accounts:login')
 def refund_list(request):
-    """Customer refund history: every request, with its current status."""
-    refunds = Refund.objects.filter(
-        user=request.user,
-    ).select_related('payment', 'order').order_by('-requested_at')
+    """Customer refund history: every request, with its current status.
+
+    Logged-in customers see their own refunds. Guests see refunds for
+    orders from the session that created them — the same session
+    ownership the guest order tracking and payment pages use — so a
+    guest who requested a refund can follow it without an account.
+    """
+    if request.user.is_authenticated:
+        refunds = Refund.objects.filter(user=request.user)
+    else:
+        my_order_ids = request.session.get('my_order_ids', []) or []
+        refunds = Refund.objects.filter(order_id__in=my_order_ids)
+    refunds = refunds.select_related('payment', 'order').order_by('-requested_at')
     paginator = Paginator(refunds, 20)
     page = paginator.get_page(request.GET.get('page'))
     return render(request, 'payments/refunds.html', {'page': page})

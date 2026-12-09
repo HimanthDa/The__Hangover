@@ -558,13 +558,22 @@ def order_confirmation(request, order_id):
     if order.status == 'confirmed' and _paid_payment_for_order(order) is None:
         # Legacy order confirmed before payment verification existed.
         return redirect('orders:receipt', order_id=order.id)
+    verified = order.payments.filter(
+        status__in=('paid', 'partially_refunded', 'refunded'),
+    ).order_by('-paid_at').first()
+    if verified is not None:
+        # The order already has a verified payment: never open a
+        # second payment session for it (a second UTR submission
+        # would have to be reconciled and refunded by hand). Send
+        # the customer to the verified payment instead.
+        return redirect('payments:pay', payment_uuid=verified.uuid)
     payment = order.payments.order_by('-created_at').first()
     needs_new_session = (
         payment is None
         or payment.status in ('failed', 'expired', 'cancelled')
     )
     if payment is not None and payment.status in (
-            'pending', 'submitted', 'processing'):
+            'pending', 'submitted'):
         # The stored status may be stale: a payment whose time ran
         # out is expired even if nobody has visited its page yet.
         # Refresh it first, so a dead session is never handed back.

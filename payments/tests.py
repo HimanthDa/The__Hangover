@@ -624,3 +624,624 @@ class LegacyWineOrderPaymentTests(TestCase):
         response = self.client.get(
             reverse('payments:pay', args=[fresh.uuid]))
         self.assertEqual(response.status_code, 200)
+
+
+# ----------------------------------------------------------------------
+# Phases 2/3/4 (third audit, Dec 2026): UTR correction, refund pay-page
+# states, verification wording, admin verified amount, double-payment
+# path, live refund states, UTR uniqueness, refund references, guest
+# refund visibility.
+# ----------------------------------------------------------------------
+
+from django.core.cache import cache
+from django.db import IntegrityError, transaction
+from django.test import override_settings
+
+from payments.models import PAYMENT_STATUSES, REFUND_STATUSES
+from payments.services import (
+    correct_customer_reference,
+    mark_payment_failed,
+    mark_payment_paid,
+    mark_refund_processing,
+    mark_refund_under_review,
+)
+
+
+def _submitted_payment_for(testcase, product, utr='123456789012'):
+    """Checkout + UTR submission; returns the (order, payment)."""
+    _checkout(testcase.client, product)
+    order = Order.objects.order_by('-id').first()
+    payment = Payment.objects.filter(order=order).order_by('-id').first()
+    request_manual_verification(payment, utr, actor='guest')
+    payment.refresh_from_db()
+    return order, payment
+
+
+def _make_direct_order(total=99):
+    """An order made directly (no checkout), for multi-payment tests."""
+    return Order.objects.create(
+        first_name='Test', last_name='Buyer',
+        email='buyer@example.com', phone='9876543210',
+        address='1 Test Street', city='Ludhiana', state='Punjab',
+        country='INDIA', postal_code='141001',
+        subtotal=Decimal(total), delivery_fee=0,
+        total=Decimal(total), status='awaiting_payment')
+
+
+def _make_direct_payment(order, ref, status='pending', **kwargs):
+    kwargs.setdefault('amount', order.total)
+    return Payment.objects.create(
+        order=order, amount=kwargs.pop('amount'),
+        provider_order_ref=ref, status=status, **kwargs)
+
+
+class UtrCorrectionTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+
+    def test_correct_submitted_utr_works_and_keeps_original(self):
+        _, payment = _submitted_payment_for(self, self.cola)
+        self.assertEqual(payment.customer_reference, '123456789012')
+        self.assertTrue(correct_customer_reference(
+            payment, '  9999 8888 7777 ', actor='guest'))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'submitted')
+        self.assertEqual(payment.customer_reference, '999988887777')
+        # The original reference stays in the audit trail.
+        event = PaymentEvent.objects.filter(
+            payment=payment, note__icontains='UTR corrected').first()
+        self.assertIsNotNone(event)
+        self.assertIn('123456789012', event.note)
+        self.assertIn('999988887777', event.note)
+        attempt = payment.attempts.order_by('-attempt_no').first()
+        self.assertIn('123456789012', attempt.note)
+        self.assertIn('999988887777', attempt.note)
+
+    def test_correct_with_duplicate_utr_rejected(self):
+        _, first = _submitted_payment_for(self, self.cola, '111111111111')
+        _add_to_cart(self.client, self.cola)
+        self.client.post(reverse('orders:checkout'), _checkout_data())
+        second = Payment.objects.exclude(pk=first.pk).get()
+        request_manual_verification(second, '222222222222', actor='guest')
+        with self.assertRaisesMessage(ValueError, 'Duplicate reference'):
+            correct_customer_reference(second, '111111111111', actor='guest')
+        second.refresh_from_db()
+        self.assertEqual(second.customer_reference, '222222222222')
+
+    def test_correct_with_bad_format_rejected(self):
+        _, payment = _submitted_payment_for(self, self.cola)
+        with self.assertRaisesMessage(ValueError, '12-digit'):
+            correct_customer_reference(payment, 'ABC', actor='guest')
+        payment.refresh_from_db()
+        self.assertEqual(payment.customer_reference, '123456789012')
+
+    def test_correct_same_reference_rejected(self):
+        _, payment = _submitted_payment_for(self, self.cola)
+        with self.assertRaisesMessage(ValueError, 'already the submitted'):
+            correct_customer_reference(
+                payment, '123456789012', actor='guest')
+
+    def test_correct_paid_payment_rejected(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        with self.assertRaisesMessage(ValueError, 'only be corrected'):
+            correct_customer_reference(
+                payment, '999988887777', actor='guest')
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'paid')
+        self.assertEqual(payment.verified_reference, 'DEMO-' + str(payment.uuid))
+
+    def test_correct_pending_payment_rejected(self):
+        _checkout(self.client, self.cola)
+        payment = Payment.objects.get()
+        with self.assertRaisesMessage(ValueError, 'only be corrected'):
+            correct_customer_reference(
+                payment, '999988887777', actor='guest')
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'pending')
+        self.assertEqual(payment.customer_reference, '')
+
+    def test_correct_via_view(self):
+        _, payment = _submitted_payment_for(self, self.cola)
+        url = reverse('payments:correct_reference', args=[payment.uuid])
+        response = self.client.post(
+            url, {'customer_reference': '999988887777'}, follow=True)
+        self.assertEqual(response.status_code, 200)
+        payment.refresh_from_db()
+        self.assertEqual(payment.customer_reference, '999988887777')
+        content = response.content.decode()
+        self.assertIn('999988887777', content)
+        self.assertIn('Reference corrected', content)
+        self.assertIn('Correct it', content)
+
+    def test_submitted_page_shows_correction_form(self):
+        _, payment = _submitted_payment_for(self, self.cola)
+        response = self.client.get(
+            reverse('payments:pay', args=[payment.uuid]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Correct it')
+        self.assertContains(response, 'correct-reference')
+
+
+class DoublePaymentTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+
+    def test_second_utr_on_open_session_blocked_after_order_paid(self):
+        order, paid = _paid_payment_for(self, self.cola)
+        second = _make_direct_payment(
+            order, 'THG-20261209-000099', status='pending')
+        with self.assertRaisesMessage(
+                ValueError, 'already has a verified payment'):
+            request_manual_verification(
+                second, '222222222222', actor='guest')
+        second.refresh_from_db()
+        self.assertEqual(second.status, 'pending')
+        self.assertEqual(second.customer_reference, '')
+        paid.refresh_from_db()
+        self.assertEqual(paid.status, 'paid')
+
+    def test_second_utr_view_blocked_with_support_message(self):
+        order, paid = _paid_payment_for(self, self.cola)
+        second = _make_direct_payment(
+            order, 'THG-20261209-000099', status='pending')
+        response = self.client.post(
+            reverse('payments:submit_reference', args=[second.uuid]),
+            {'customer_reference': '222222222222'}, follow=True)
+        self.assertContains(response, 'already has a verified payment')
+        self.assertContains(response, 'support@thehangover.in')
+        second.refresh_from_db()
+        self.assertEqual(second.status, 'pending')
+
+    def test_confirmation_url_never_opens_new_session_for_paid_order(self):
+        order, paid = _paid_payment_for(self, self.cola)
+        # A later cancelled session exists (e.g. cancelled when the
+        # order was confirmed through the paid one).
+        _make_direct_payment(
+            order, 'THG-20261209-000098', status='cancelled')
+        count_before = Payment.objects.filter(order=order).count()
+        response = self.client.get(
+            reverse('orders:confirmation', args=[order.id]))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(str(paid.uuid), response.url)
+        self.assertEqual(
+            Payment.objects.filter(order=order).count(), count_before)
+
+    def test_reconcile_flags_double_submitted_paid_order(self):
+        order = _make_direct_order()
+        first = _make_direct_payment(
+            order, 'THG-20261209-000101', status='submitted',
+            customer_reference='111111111111')
+        _make_direct_payment(
+            order, 'THG-20261209-000102', status='paid',
+            customer_reference='222222222222',
+            verified_reference='222222222222')
+        out = StringIO()
+        call_command('reconcile_payments', stdout=out)
+        text = out.getvalue()
+        self.assertIn('more than one submitted/verified payment', text)
+        self.assertIn(f'order #{order.id}', text)
+        self.assertIn('THG-20261209-000101 (submitted)', text)
+        self.assertIn('THG-20261209-000102 (paid)', text)
+
+    def test_reconcile_reports_no_double_payment_when_clean(self):
+        _checkout(self.client, self.cola)
+        out = StringIO()
+        call_command('reconcile_payments', stdout=out)
+        self.assertIn(
+            'No orders with more than one submitted/verified payment.',
+            out.getvalue())
+
+
+class PayPageRefundStateTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+        self.user = User.objects.create_user(username='buyer', password='<redacted>')
+        self.client.force_login(self.user)
+
+    def _refunded_payment(self, amount):
+        _, payment = _paid_payment_for(self, self.cola)
+        refund = request_refund(
+            payment, self.user, Decimal(amount), 'Damaged bottle')
+        approve_refund(refund, actor='admin:owner')
+        complete_refund(
+            refund, provider_refund_ref='BANK-REF-123',
+            actor='admin:owner')
+        payment.refresh_from_db()
+        return payment, refund
+
+    def test_fully_refunded_pay_page_shows_refund_not_payment_form(self):
+        payment, _ = self._refunded_payment('99')
+        self.assertEqual(payment.status, 'refunded')
+        response = self.client.get(
+            reverse('payments:pay', args=[payment.uuid]))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn('Payment refunded', content)
+        self.assertIn('BANK-REF-123', content)
+        self.assertNotIn('Submit for Verification', content)
+        self.assertNotIn('Simulate successful payment', content)
+        self.assertNotIn('Demo QR', content)
+        self.assertNotIn('Pay with any UPI app', content)
+
+    def test_partially_refunded_pay_page_shows_refund_and_remainder(self):
+        payment, _ = self._refunded_payment('40')
+        self.assertEqual(payment.status, 'partially_refunded')
+        response = self.client.get(
+            reverse('payments:pay', args=[payment.uuid]))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn('partially refunded', content)
+        self.assertIn('BANK-REF-123', content)
+        self.assertNotIn('Submit for Verification', content)
+        self.assertNotIn('Simulate successful payment', content)
+        self.assertNotIn('Demo QR', content)
+        self.assertIn('Request a Refund', content)
+
+
+class VerificationNoteTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+
+    def test_pending_pay_page_states_manual_verification(self):
+        _checkout(self.client, self.cola)
+        payment = Payment.objects.get()
+        response = self.client.get(
+            reverse('payments:pay', args=[payment.uuid]))
+        self.assertContains(response, 'Verification is manual')
+        self.assertContains(response, 'support@thehangover.in')
+        # No invented time promise anywhere on the page.
+        self.assertNotContains(response, 'within 24 hours')
+        self.assertNotContains(response, 'instantly')
+
+    def test_submitted_pay_page_states_manual_verification(self):
+        _, payment = _submitted_payment_for(self, self.cola)
+        response = self.client.get(
+            reverse('payments:pay', args=[payment.uuid]))
+        self.assertContains(response, 'Verification is manual')
+
+    @override_settings(PAYMENT_VERIFICATION_NOTE='Custom owner wording.')
+    def test_custom_note_from_settings_is_used(self):
+        _checkout(self.client, self.cola)
+        payment = Payment.objects.get()
+        response = self.client.get(
+            reverse('payments:pay', args=[payment.uuid]))
+        self.assertContains(response, 'Custom owner wording.')
+        self.assertNotContains(response, 'Verification is manual')
+
+
+class RefundStateTransitionTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+        self.user = User.objects.create_user(username='buyer', password='<redacted>')
+        self.client.force_login(self.user)
+
+    def test_review_approve_process_complete_lifecycle(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        refund = request_refund(
+            payment, self.user, Decimal('40'), 'Damaged bottle')
+        self.assertTrue(
+            mark_refund_under_review(refund, actor='admin:owner'))
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, 'under_review')
+        # Still undecided: no second request can be opened.
+        with self.assertRaisesMessage(ValueError, 'already open'):
+            request_refund(payment, self.user, Decimal('10'), 'Second')
+        self.assertTrue(approve_refund(refund, actor='admin:owner'))
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, 'approved')
+        self.assertTrue(
+            mark_refund_processing(refund, actor='admin:owner'))
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, 'processing')
+        self.assertTrue(complete_refund(
+            refund, provider_refund_ref='NEFT-REF-9',
+            actor='admin:owner'))
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, 'completed')
+        self.assertEqual(refund.provider_refund_ref, 'NEFT-REF-9')
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'partially_refunded')
+        self.assertEqual(payment.refunded_amount, Decimal('40'))
+
+    def test_wrong_refund_transitions_return_false(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        refund = request_refund(
+            payment, self.user, Decimal('40'), 'Damaged bottle')
+        # processing needs an approved refund, not a requested one.
+        self.assertFalse(mark_refund_processing(refund, actor='admin:owner'))
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, 'requested')
+        approve_refund(refund, actor='admin:owner')
+        # under_review needs a requested refund, not an approved one.
+        self.assertFalse(
+            mark_refund_under_review(refund, actor='admin:owner'))
+
+    def test_mark_paid_refuses_partially_refunded_payment(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        refund = request_refund(
+            payment, self.user, Decimal('40'), 'Damaged bottle')
+        approve_refund(refund, actor='admin:owner')
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'partially_refunded')
+        self.assertFalse(mark_payment_paid(
+            payment, verified_reference='123456789012',
+            actor='admin:owner'))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'partially_refunded')
+
+    def test_mark_failed_refuses_verified_payment(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        self.assertFalse(mark_payment_failed(
+            payment, reason='Mistake.', actor='admin:owner'))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'paid')
+
+
+class AdminVerifiedAmountTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+        self.owner = User.objects.create_superuser(
+            username='owner', email='owner@example.com', password='<redacted>')
+        self.staff = User.objects.create_user(
+            username='staff', email='staff@example.com', password='<redacted>')
+        self.staff.is_staff = True
+        self.staff.save()
+
+    def _submitted_payment(self):
+        _, payment = _submitted_payment_for(self, self.cola)
+        return payment
+
+    def test_verify_with_entered_amount_marks_paid(self):
+        payment = self._submitted_payment()
+        self.client.force_login(self.owner)
+        url = reverse('admin:payments_payment_verify_amount')
+        response = self.client.get(url, {'ids': str(payment.pk)})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, payment.provider_order_ref)
+        response = self.client.post(
+            f'{url}?ids={payment.pk}',
+            {f'amount_{payment.pk}': '99.00'})
+        self.assertRedirects(
+            response, reverse('admin:payments_payment_changelist'))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'paid')
+        self.assertEqual(payment.verified_amount, Decimal('99'))
+        self.assertEqual(payment.verified_by, 'admin:owner')
+        self.assertEqual(payment.verified_reference, '123456789012')
+
+    def test_verify_with_wrong_amount_is_refused(self):
+        payment = self._submitted_payment()
+        self.client.force_login(self.owner)
+        url = reverse('admin:payments_payment_verify_amount')
+        response = self.client.post(
+            f'{url}?ids={payment.pk}',
+            {f'amount_{payment.pk}': '50.00'}, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'does not match')
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'submitted')
+        self.assertIsNone(payment.verified_amount)
+
+    def test_verify_with_amount_blocked_for_non_superuser(self):
+        payment = self._submitted_payment()
+        self.client.force_login(self.staff)
+        url = reverse('admin:payments_payment_verify_amount')
+        response = self.client.get(url, {'ids': str(payment.pk)})
+        # Refused with a redirect to the changelist. assertRedirects
+        # cannot be used here: this staff user has no model
+        # permission, so the changelist itself answers 403 for them.
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response.url, reverse('admin:payments_payment_changelist'))
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, 'submitted')
+
+    def _approved_refund(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        refund = request_refund(
+            payment, self.owner, Decimal('40'), 'Damaged bottle')
+        approve_refund(refund, actor='admin:owner')
+        refund.refresh_from_db()
+        return refund
+
+    def test_complete_refund_with_reference_stores_it(self):
+        refund = self._approved_refund()
+        self.client.force_login(self.owner)
+        url = reverse('admin:payments_refund_complete_with_reference')
+        response = self.client.get(url, {'ids': str(refund.pk)})
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post(
+            f'{url}?ids={refund.pk}',
+            {f'ref_{refund.pk}': 'UTR-REF-77'})
+        self.assertRedirects(
+            response, reverse('admin:payments_refund_changelist'))
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, 'completed')
+        self.assertEqual(refund.provider_refund_ref, 'UTR-REF-77')
+
+    def test_complete_refund_without_reference_leaves_it_blank(self):
+        refund = self._approved_refund()
+        self.client.force_login(self.owner)
+        url = reverse('admin:payments_refund_complete_with_reference')
+        response = self.client.post(
+            f'{url}?ids={refund.pk}', {f'ref_{refund.pk}': ''})
+        self.assertRedirects(
+            response, reverse('admin:payments_refund_changelist'))
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, 'completed')
+        self.assertEqual(refund.provider_refund_ref, '')
+
+    def test_admin_refund_review_and_processing_actions(self):
+        _, payment = _paid_payment_for(self, self.cola)
+        refund = request_refund(
+            payment, self.owner, Decimal('40'), 'Damaged bottle')
+        self.client.force_login(self.owner)
+        changelist = reverse('admin:payments_refund_changelist')
+        response = self.client.post(changelist, {
+            'action': 'mark_under_review',
+            '_selected_action': [refund.pk],
+        }, follow=True)
+        self.assertEqual(response.status_code, 200)
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, 'under_review')
+        approve_refund(refund, actor='admin:owner')
+        response = self.client.post(changelist, {
+            'action': 'mark_processing',
+            '_selected_action': [refund.pk],
+        }, follow=True)
+        refund.refresh_from_db()
+        self.assertEqual(refund.status, 'processing')
+
+
+class GuestRefundListTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+
+    def _guest_refund(self, client, amount='25.00'):
+        _checkout(client, self.cola)
+        payment = Payment.objects.order_by('-id').first()
+        client.post(
+            reverse('payments:simulate', args=[payment.uuid]),
+            {'outcome': 'success'},
+        )
+        url = reverse('payments:request_refund', args=[payment.uuid])
+        response = client.post(
+            url, {'amount': amount, 'reason': 'Guest refund'})
+        self.assertEqual(response.status_code, 302)
+        return Payment.objects.get(pk=payment.pk)
+
+    def test_guest_sees_own_refund_without_login(self):
+        anon = Client()
+        payment = self._guest_refund(anon)
+        response = anon.get(reverse('payments:refunds'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, payment.provider_order_ref)
+        self.assertContains(response, '25.00')
+        # No login-required link for a guest.
+        self.assertNotContains(response, 'Back to Payment History')
+
+    def test_guest_does_not_see_another_guest_refund(self):
+        first = Client()
+        first_payment = self._guest_refund(first)
+        second = Client()
+        self._guest_refund(second)
+        response = first.get(reverse('payments:refunds'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, first_payment.provider_order_ref)
+        other = Payment.objects.exclude(pk=first_payment.pk).get()
+        self.assertNotContains(response, other.provider_order_ref)
+
+    def test_guest_with_no_orders_gets_empty_page_not_login(self):
+        anon = Client()
+        response = anon.get(reverse('payments:refunds'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'no refund requests')
+
+
+class UtrUniquenessTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+
+    def test_duplicate_live_utr_blocked_by_database(self):
+        first_order = _make_direct_order()
+        _make_direct_payment(
+            first_order, 'THG-20261209-000201', status='submitted',
+            customer_reference='123456789012')
+        second_order = _make_direct_order()
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                _make_direct_payment(
+                    second_order, 'THG-20261209-000202',
+                    status='submitted',
+                    customer_reference='123456789012')
+
+    def test_blank_utr_not_constrained(self):
+        first_order = _make_direct_order()
+        _make_direct_payment(first_order, 'THG-20261209-000203')
+        second_order = _make_direct_order()
+        # Two pending payments with no reference must coexist.
+        _make_direct_payment(second_order, 'THG-20261209-000204')
+        self.assertEqual(Payment.objects.count(), 2)
+
+    def test_same_utr_allowed_after_first_payment_is_terminal(self):
+        first_order = _make_direct_order()
+        _make_direct_payment(
+            first_order, 'THG-20261209-000205', status='failed',
+            customer_reference='123456789012')
+        second_order = _make_direct_order()
+        # The old payment is terminal, so the reference is free for a
+        # new attempt at the database level.
+        _make_direct_payment(
+            second_order, 'THG-20261209-000206', status='submitted',
+            customer_reference='123456789012')
+        self.assertEqual(Payment.objects.count(), 2)
+
+
+class DeadPaymentProcessingTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(name='Soft Drinks', slug='soft-drinks')
+        self.cola = Product.objects.create(
+            category=self.cat_soft, name='Test Cola', slug='test-cola',
+            brand='Test Cola Co', price=99, description='Cola',
+        )
+
+    def test_processing_is_not_a_payment_status(self):
+        self.assertNotIn('processing', dict(PAYMENT_STATUSES))
+        # The refund statuses are untouched: under_review and
+        # processing are live refund states now (see
+        # RefundStateTransitionTests).
+        self.assertIn('under_review', dict(REFUND_STATUSES))
+        self.assertIn('processing', dict(REFUND_STATUSES))
+
+    def test_reconcile_output_no_longer_mentions_processing(self):
+        _checkout(self.client, self.cola)
+        out = StringIO()
+        call_command('reconcile_payments', stdout=out)
+        self.assertNotIn('processing', out.getvalue())

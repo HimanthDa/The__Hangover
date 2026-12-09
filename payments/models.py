@@ -33,7 +33,11 @@ PAYMENT_STATUSES = [
     ('pending', 'Pending'),
     # Customer submitted a transaction reference; an admin must verify it.
     ('submitted', 'Submitted'),
-    ('processing', 'Processing'),
+    # No 'processing' status: manual verification goes straight from
+    # 'submitted' to 'paid'/'failed'. There is no provider-side
+    # processing step to represent, and a processing payment could
+    # wrongly auto-expire (see Payment.is_expired). Removed in the
+    # Phase 2/3/4 work (Dec 2026); no payment ever held that status.
     ('paid', 'Paid'),
     ('failed', 'Failed'),
     ('expired', 'Expired'),
@@ -41,6 +45,16 @@ PAYMENT_STATUSES = [
     ('partially_refunded', 'Partially Refunded'),
     ('refunded', 'Refunded'),
 ]
+
+# A payment in one of these statuses has had money verified as
+# received for the order; a second payment must never be taken for it.
+PAYMENT_VERIFIED_STATUSES = ('paid', 'partially_refunded', 'refunded')
+
+# Statuses after which a payment can never move again. Used by the
+# service layer and by the partial unique index on the UTR below.
+PAYMENT_FINAL_STATUSES = (
+    'paid', 'failed', 'expired', 'cancelled', 'refunded',
+)
 
 PAYMENT_METHODS = [
     ('upi_qr', 'UPI QR'),
@@ -104,6 +118,25 @@ class Payment(models.Model):
             models.Index(fields=['status', 'created_at']),
             models.Index(fields=['provider_order_ref']),
         ]
+        constraints = [
+            # One live transaction reference (UTR) can pay for one
+            # payment only. The application layer rejects duplicates
+            # first; this partial unique index is the backstop for
+            # two submissions that race past that check. It covers
+            # only live (non-terminal) payments that carry a
+            # reference: a failed/expired/cancelled payment keeps
+            # its reference without blocking a new attempt, and
+            # pending payments carry no reference yet (blank strings
+            # are excluded, so any number of them can coexist).
+            models.UniqueConstraint(
+                fields=['customer_reference'],
+                condition=(
+                    ~models.Q(status__in=PAYMENT_FINAL_STATUSES)
+                    & ~models.Q(customer_reference='')
+                ),
+                name='unique_live_customer_reference',
+            ),
+        ]
 
     def __str__(self):
         return f'Payment {self.provider_order_ref} ({self.get_status_display()})'
@@ -113,9 +146,9 @@ class Payment(models.Model):
         # A submitted reference is evidence money may have moved, so a
         # submitted payment never auto-expires: it waits for an admin
         # to verify it or mark it failed. Only an untouched pending
-        # session (or a provider-side processing one) can expire.
+        # session can expire.
         return (
-            self.status in ('pending', 'processing')
+            self.status == 'pending'
             and self.expires_at is not None
             and timezone.now() > self.expires_at
         )
