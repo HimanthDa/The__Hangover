@@ -46,7 +46,6 @@
     {% endif %}
   </form>
 
-  <!-- Category tabs matching Homepage structure -->
   <div class="category-chips" style="margin-bottom: 2rem;">
     <a href="{% url 'products:list' %}" class="{% if not category_slug %}active{% endif %}">All Drinks</a>
     <a href="{% url 'products:list_by_category' category_slug='soft-cold-drinks' %}" class="{% if category_slug == 'soft-cold-drinks' %}active{% endif %}">Soft Drinks & Cold Drinks</a>

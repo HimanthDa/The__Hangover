@@ -1,8 +1,10 @@
-{# Breadcrumb trail. Takes `breadcrumbs`: a list of (label, url-or-None)
-   pairs; the last item is the current page and has no URL. A middle
-   item without a URL (e.g. a section with no list page) renders as
-   plain text. The same trail is mirrored in the page's BreadcrumbList
-   JSON-LD. #}
+{% comment %}
+Breadcrumb trail. Takes `breadcrumbs`: a list of (label, url-or-None)
+pairs; the last item is the current page and has no URL. A middle
+item without a URL (e.g. a section with no list page) renders as
+plain text. The same trail is mirrored in the page's BreadcrumbList
+JSON-LD.
+{% endcomment %}
 {% if breadcrumbs %}
 <nav class="breadcrumbs" aria-label="Breadcrumb">
   <ol>

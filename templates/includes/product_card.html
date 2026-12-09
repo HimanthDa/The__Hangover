@@ -1,8 +1,10 @@
 {% load humanize %}
-{# One standard product card, used by the product list and the home page
-   featured section, so both stay identical. The description is
-   clamped to two lines by CSS (.product-card-desc), not truncated
-   in the template, so the full text stays in the page. #}
+{% comment %}
+One standard product card, used by the product list and the home page
+featured section, so both stay identical. The description is clamped
+to two lines by CSS (.product-card-desc), not truncated in the template,
+so the full text stays in the page.
+{% endcomment %}
 <article class="product-card">
   <a href="{% url 'products:detail' product.slug %}">
     {% if product.image_url %}

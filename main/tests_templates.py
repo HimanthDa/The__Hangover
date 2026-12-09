@@ -1,0 +1,78 @@
+"""Second-audit Phase 1 tests: no Django template syntax or internal
+developer comments leak into rendered customer-facing pages.
+
+Django `{# ... #}` comments are single-line only: a multi-line one is
+rendered as visible text. Both leaked instances (the product-card
+include and the breadcrumbs include) were replaced with
+`{% comment %}...{% endcomment %}` blocks, and developer-note HTML
+comments were removed. These tests pin that behaviour.
+"""
+
+import re
+
+from django.test import TestCase
+from django.urls import reverse
+
+from products.models import Category, Product
+
+
+def make_product(name='Cola', slug='cola', price=50):
+    category, _ = Category.objects.get_or_create(
+        name='Soft Drinks', slug='soft-drinks')
+    return Product.objects.create(
+        category=category, name=name, slug=slug, brand='BrandX',
+        price=price, description='A refreshing cola.', in_stock=True)
+
+
+class TemplateLeakTests(TestCase):
+    def assert_no_template_leak(self, response):
+        content = response.content.decode()
+        self.assertNotIn('{#', content)
+        self.assertNotIn('#}', content)
+        self.assertNotIn('{%', content)
+        self.assertNotIn('%}', content)
+        self.assertNotIn('{{', content)
+        # `}}` also closes nested JSON-LD objects, which is legitimate,
+        # so check it only outside <script> blocks.
+        without_scripts = re.sub(
+            r'<script[^>]*>.*?</script>', '', content, flags=re.DOTALL)
+        self.assertNotIn('}}', without_scripts)
+        # The exact leaked developer comments.
+        self.assertNotIn('One standard product card', content)
+        self.assertNotIn('Breadcrumb trail', content)
+        # Removed developer-note HTML comments.
+        self.assertNotIn('only claims that are true', content)
+        self.assertNotIn('only questions with answers that are true',
+                         content)
+
+    def test_home_page_has_no_template_leak(self):
+        make_product()
+        response = self.client.get(reverse('main:home'))
+        self.assertEqual(response.status_code, 200)
+        self.assert_no_template_leak(response)
+        # The cards themselves still render and work.
+        content = response.content.decode()
+        self.assertIn('product-card', content)
+        self.assertIn('Add to Cart', content)
+
+    def test_product_list_has_no_template_leak(self):
+        make_product()
+        make_product(name='Soda', slug='soda', price=60)
+        response = self.client.get(reverse('products:list'))
+        self.assertEqual(response.status_code, 200)
+        self.assert_no_template_leak(response)
+        content = response.content.decode()
+        self.assertIn('product-card', content)
+        self.assertIn('Cola', content)
+        self.assertIn('Soda', content)
+
+    def test_product_detail_has_no_template_leak(self):
+        product = make_product()
+        response = self.client.get(
+            reverse('products:detail', args=[product.slug]))
+        self.assertEqual(response.status_code, 200)
+        self.assert_no_template_leak(response)
+        content = response.content.decode()
+        self.assertIn('Cola', content)
+        # Breadcrumbs render on the detail page.
+        self.assertIn('breadcrumbs', content)
