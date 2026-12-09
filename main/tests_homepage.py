@@ -131,14 +131,19 @@ class SectionOrderTests(HomepageBase):
     def test_sections_follow_the_buying_journey(self):
         content = self.home_content()
         positions = [
-            content.index('Why Shop With The Hangover?'),
             content.index('id="best-sellers"'),
             content.index('id="categories"'),
             content.index('id="featured-drinks"'),
+            content.index('Why Shop With The Hangover?'),
             content.index('id="faq"'),
             content.index('Ready to Discover Your Next Favorite Drink?'),
         ]
         self.assertEqual(positions, sorted(positions))
+
+    def test_why_shop_is_below_view_all_products(self):
+        content = self.home_content()
+        self.assertLess(content.index('View All Products'),
+                        content.index('Why Shop With The Hangover?'))
 
 
 class BestSellerTests(HomepageBase):
@@ -199,7 +204,7 @@ class FeaturedDedupTests(TestCase):
                      featured=True)
         content = self.client.get(HOME_URL).content.decode()
         featured = content[content.index('id="featured-drinks"'):
-                           content.index('id="brand-story"')]
+                           content.index('id="why-shop-with-us"')]
         self.assertIn('Orange Soda', featured)
         self.assertNotIn('Classic Cola', featured)
         section = content[content.index('id="best-sellers"'):
@@ -421,7 +426,7 @@ class WhySubtitleTests(HomepageBase):
             'artisanal teas, refreshing soft drinks, and our cellar '
             'showcase.', content)
         why = content[content.index('id="why-shop-with-us"'):
-                      content.index('id="best-sellers"')]
+                      content.index('id="brand-story"')]
         self.assertNotIn('demo-only wine collection', why)
 
 
