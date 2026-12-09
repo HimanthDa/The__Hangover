@@ -1,5 +1,10 @@
 """
 Cart stored in session: { product_id: { quantity, price, name, image_url } }
+
+The stored price is a snapshot from when the item was added. It is
+never trusted for money: get_cart_items() re-prices every line from
+the live database product, so a cart filled before a reprice is
+charged the current price (Phase 2.6).
 """
 
 from products.models import Product
@@ -128,6 +133,14 @@ def get_cart_items(request):
     Return list of dicts with product, quantity, price, line_total for template.
 
     One query for all products in the cart, not one per item.
+
+    The price ALWAYS comes from the live database product, never from
+    the price snapshotted in the session cart when the item was added
+    (cart/utils.py add_to_cart stores one). The session copy is a
+    display snapshot only: it goes stale on a reprice, and the signed
+    cookie session is client-readable, so it must never decide what
+    is charged. Checkout, the cart page and every total built from
+    these items therefore charge the current database price.
     """
     try:
         cart = get_cart(request)
@@ -150,7 +163,9 @@ def get_cart_items(request):
                 continue
             try:
                 qty = int(data.get('quantity', 1)) if isinstance(data, dict) else 1
-                price = float(data.get('price', product.price)) if isinstance(data, dict) else float(product.price)
+                # Live database price: the session-stored price is
+                # never trusted (see docstring above).
+                price = float(product.price)
                 items.append({
                     'product': product,
                     'quantity': qty,

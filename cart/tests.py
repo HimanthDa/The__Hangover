@@ -5,10 +5,11 @@ order starts there.
 """
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
 from cart.models import CartHistory
+from cart.utils import get_cart_items
 from products.models import Category, Product
 
 
@@ -126,3 +127,61 @@ class CartTests(TestCase):
         self.assertEqual(self._cart(), {})
         self.client.post(reverse('cart:history_readd', args=[entry.pk]))
         self.assertEqual(self._cart()[str(self.product.pk)]['quantity'], 1)
+
+
+class CartRepricingTests(TestCase):
+    """Phase 2.6: the price stored in the session cart is a snapshot
+    from when the item was added. It must never decide what is
+    charged — only the live database price may. A cart filled before
+    a reprice, or a session whose stored price was altered, must
+    still be priced from the database."""
+
+    def setUp(self):
+        self.product = make_product()  # price 50
+
+    def _request_with_cart(self, cart):
+        request = RequestFactory().get('/')
+        request.session = {'cart': cart}
+        return request
+
+    def test_get_cart_items_ignores_tampered_session_price(self):
+        # As if the stored price had been altered to 1 (or left over
+        # from before a reprice): the live price still wins.
+        request = self._request_with_cart({
+            str(self.product.pk): {
+                'quantity': 2, 'price': '1',
+                'name': self.product.name, 'image_url': '',
+            },
+        })
+        items = get_cart_items(request)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]['price'], 50.0)
+        self.assertEqual(items[0]['line_total'], 100.0)
+
+    def test_cart_page_uses_current_price_after_reprice(self):
+        self.client.post(
+            reverse('cart:add', args=[self.product.pk]), {'quantity': '2'})
+        self.product.price = 80
+        self.product.save()
+        response = self.client.get(reverse('cart:cart'))
+        self.assertContains(response, '160')
+
+    def test_cart_add_ignores_posted_price(self):
+        # No endpoint accepts a price: a forged price=1 in the POST
+        # must not reach the session cart.
+        self.client.post(
+            reverse('cart:add', args=[self.product.pk]),
+            {'quantity': '1', 'price': '1'})
+        stored = self.client.session['cart'][str(self.product.pk)]
+        self.assertEqual(stored['price'], '50.00')
+        self.assertEqual(stored['quantity'], 1)
+
+    def test_cart_update_ignores_posted_price(self):
+        self.client.post(
+            reverse('cart:add', args=[self.product.pk]), {'quantity': '1'})
+        self.client.post(
+            reverse('cart:update', args=[self.product.pk]),
+            {'quantity': '2', 'price': '1'})
+        stored = self.client.session['cart'][str(self.product.pk)]
+        self.assertEqual(stored['price'], '50.00')
+        self.assertEqual(stored['quantity'], 2)

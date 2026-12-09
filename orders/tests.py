@@ -385,3 +385,103 @@ class ConfirmationDeliveryTests(TestCase):
         self.assertIn('/payments/pay/', response.url)
         self.assertEqual(
             Payment.objects.filter(order=order).count(), 2)
+
+
+class CheckoutRepricingTests(TestCase):
+    """Phase 2.6: checkout must charge the live database price, never
+    the price snapshotted in the session cart when the item was
+    added. A cart filled before a reprice is charged the new price;
+    a forged total/price posted to checkout is ignored."""
+
+    def setUp(self):
+        self.client = Client()
+        self.cat_soft = Category.objects.create(
+            name='Soft Drinks', slug='soft-drinks')
+        self.prod = Product.objects.create(
+            category=self.cat_soft, name='Cola', slug='cola', brand='BrandX',
+            price=50, description='Soda',
+        )
+        self.url = reverse('orders:checkout')
+        self.valid = {
+            'email': 'buyer@example.com',
+            'first_name': 'Test',
+            'last_name': 'Buyer',
+            'address': 'Flat 1, Sunrise Apartments',
+            'address_line2': 'MG Road',
+            'landmark': 'Near post office',
+            'city': 'Ludhiana',
+            'state': 'Punjab',
+            'postal_code': '141001',
+            'country': 'INDIA',
+            'phone': '9876543210',
+            'save_address': 'on',
+        }
+        self.zone = DeliveryZone.objects.create(
+            name='Ludhiana',
+            pin_prefixes='141, 142',
+            delivery_fee=Decimal('49'),
+            free_delivery_threshold=Decimal('500'),
+            min_order_amount=Decimal('99'),
+        )
+
+    def _fill_cart(self, quantity=2):
+        response = self.client.post(
+            reverse('cart:add', args=[self.prod.id]),
+            {'quantity': str(quantity)},
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def _get_checkout_key(self):
+        self.client.get(self.url)
+        return self.client.session.get('checkout_key')
+
+    def _checkout(self, extra=None):
+        data = dict(self.valid, checkout_key=self._get_checkout_key())
+        if extra:
+            data.update(extra)
+        response = self.client.post(self.url, data)
+        self.assertEqual(response.status_code, 302)
+        return Order.objects.get()
+
+    def test_price_rise_after_add_is_charged(self):
+        # Cart filled at 50, price then rises to 80: 2 x 80 = 160
+        # subtotal, + 49 delivery = 209 charged, not 2 x 50 + 49.
+        self._fill_cart(quantity=2)
+        self.prod.price = 80
+        self.prod.save()
+        order = self._checkout()
+        self.assertEqual(order.subtotal, Decimal('160'))
+        self.assertEqual(order.total, Decimal('209'))
+        item = order.items.get()
+        self.assertEqual(item.price, Decimal('80'))
+        payment = Payment.objects.get(order=order)
+        self.assertEqual(payment.amount, Decimal('209'))
+
+    def test_price_drop_after_add_is_passed_on(self):
+        # Cart filled at 50, price then drops to 45: 3 x 45 = 135
+        # subtotal, + 49 delivery = 184 — the customer is not
+        # overcharged the old price.
+        self._fill_cart(quantity=3)
+        self.prod.price = 45
+        self.prod.save()
+        order = self._checkout()
+        self.assertEqual(order.subtotal, Decimal('135'))
+        self.assertEqual(order.total, Decimal('184'))
+        item = order.items.get()
+        self.assertEqual(item.price, Decimal('45'))
+        payment = Payment.objects.get(order=order)
+        self.assertEqual(payment.amount, Decimal('184'))
+
+    def test_forged_posted_total_and_price_are_ignored(self):
+        # A checkout POST carrying total/subtotal/price/delivery_fee
+        # of 1/0 must change nothing: totals come from the server.
+        self._fill_cart(quantity=2)
+        order = self._checkout(extra={
+            'total': '1', 'subtotal': '1', 'price': '1',
+            'delivery_fee': '0',
+        })
+        self.assertEqual(order.subtotal, Decimal('100'))
+        self.assertEqual(order.delivery_fee, Decimal('49'))
+        self.assertEqual(order.total, Decimal('149'))
+        payment = Payment.objects.get(order=order)
+        self.assertEqual(payment.amount, Decimal('149'))
