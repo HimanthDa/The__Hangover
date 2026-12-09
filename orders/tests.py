@@ -1,3 +1,5 @@
+from html.parser import HTMLParser
+
 from django.test import TestCase, Client
 from django.urls import reverse
 from products.models import Category, Product
@@ -112,6 +114,76 @@ class CheckoutTests(TestCase):
         saved = self.client.session.get('last_address', {})
         self.assertEqual(saved.get('city'), 'Ludhiana')
         self.assertEqual(saved.get('address_line2'), 'MG Road')
+
+    def test_place_order_button_is_inside_post_form_with_saved_address(self):
+        # Regression (9 Dec 2026): the "Use a saved address" GET form
+        # used to be nested inside the POST checkout form. Browsers
+        # close the outer form at the inner </form>, so Place Order
+        # ended up outside any form and clicking it did nothing —
+        # but only for logged-in customers who already had a saved
+        # address, which is why guest checkouts kept working.
+        from django.contrib.auth import get_user_model
+
+        from accounts.models import SavedAddress
+        user = get_user_model().objects.create_user(
+            username='savedaddr', email='saved@example.com',
+            password='TestPass1234')
+        SavedAddress.objects.create(
+            user=user, label='Home', first_name='Test', last_name='Buyer',
+            phone='9876543210', address='Flat 1', city='Ludhiana',
+            state='Punjab', postal_code='141001', country='INDIA',
+            is_default=True)
+        self.client.force_login(user)
+        self._fill_cart()
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        parser = _CheckoutFormStructure()
+        parser.feed(response.content.decode())
+        self.assertTrue(
+            parser.place_order_in_post_form,
+            'Place Order button is not inside the POST checkout form')
+        self.assertFalse(
+            parser.nested_get_form,
+            'saved-address form is nested inside the POST form')
+
+
+class _CheckoutFormStructure(HTMLParser):
+    """Walks the checkout page and records whether the Place Order
+    button sits inside the POST checkout form, and whether any other
+    form is nested inside it."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.form_stack = []
+        self.in_post_form = False
+        self.in_button = False
+        self.place_order_in_post_form = False
+        self.nested_get_form = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'form':
+            attrs = dict(attrs)
+            self.form_stack.append(attrs)
+            if (attrs.get('method', '').lower() == 'post'
+                    and '/orders/checkout/' in attrs.get('action', '')):
+                self.in_post_form = True
+            elif self.in_post_form:
+                self.nested_get_form = True
+        elif tag == 'button':
+            self.in_button = True
+
+    def handle_data(self, data):
+        if self.in_button and self.in_post_form and 'Place Order' in data:
+            self.place_order_in_post_form = True
+
+    def handle_endtag(self, tag):
+        if tag == 'button':
+            self.in_button = False
+        elif tag == 'form' and self.form_stack:
+            attrs = self.form_stack.pop()
+            if (attrs.get('method', '').lower() == 'post'
+                    and '/orders/checkout/' in attrs.get('action', '')):
+                self.in_post_form = False
 
 
 from decimal import Decimal

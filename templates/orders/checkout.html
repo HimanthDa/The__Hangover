@@ -12,23 +12,23 @@
 
   <div class="checkout-layout">
     <div>
+      {% if saved_addresses %}
+      <form method="get" action="{% url 'orders:checkout' %}" class="form-group">
+        <label for="saved_address">Use a saved address</label>
+        <div style="display:flex;gap:0.5rem;">
+          <select name="saved_address" id="saved_address" style="flex:1;">
+            {% for saved in saved_addresses %}
+            <option value="{{ saved.id }}"{% if saved.is_default %} selected{% endif %}>{{ saved.label|default:"Address" }} — {{ saved.city }} {{ saved.postal_code }}{% if saved.is_default %} (default){% endif %}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-secondary">Use this address</button>
+        </div>
+        <small style="color:var(--color-text-muted);">Pick one to fill the form below, or edit the fields directly. <a href="{% url 'accounts:account' %}#addresses">Manage saved addresses</a></small>
+      </form>
+      {% endif %}
       <form method="post" action="{% url 'orders:checkout' %}" autocomplete="on">
         {% csrf_token %}
         <input type="hidden" name="checkout_key" value="{{ checkout_key }}">
-        {% if saved_addresses %}
-        <form method="get" action="{% url 'orders:checkout' %}" class="form-group">
-          <label for="saved_address">Use a saved address</label>
-          <div style="display:flex;gap:0.5rem;">
-            <select name="saved_address" id="saved_address" style="flex:1;">
-              {% for saved in saved_addresses %}
-              <option value="{{ saved.id }}"{% if saved.is_default %} selected{% endif %}>{{ saved.label|default:"Address" }} — {{ saved.city }} {{ saved.postal_code }}{% if saved.is_default %} (default){% endif %}</option>
-              {% endfor %}
-            </select>
-            <button type="submit" class="btn btn-secondary">Use this address</button>
-          </div>
-          <small style="color:var(--color-text-muted);">Pick one to fill the form below, or edit the fields directly. <a href="{% url 'accounts:account' %}#addresses">Manage saved addresses</a></small>
-        </form>
-        {% endif %}
         <div class="form-row">
           <div class="form-group">
             <label for="email">Email *</label>
