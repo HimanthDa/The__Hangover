@@ -8,6 +8,7 @@
 <div class="container">
   <h1 class="page-title">Order #{{ order.id }}</h1>
   <p class="page-subtitle">Placed on {{ order.created_at|date:"F d, Y" }} · {{ order.get_status_display }}</p>
+  <p style="font-size:0.9rem;"><strong>Tracking code:</strong> <code>{{ order.tracking_token }}</code> — keep this safe. You need it, with your order number, to track this order without signing in.</p>
 
   <div class="content-prose">
     <p><strong>Shipping to:</strong><br>

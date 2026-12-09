@@ -8,6 +8,7 @@
 <div class="container">
   <h1 class="page-title">Receipt</h1>
   <p class="page-subtitle">Order #{{ order.id }} &bull; {{ order.created_at|date:"F d, Y" }}</p>
+  <p style="font-size:0.9rem;"><strong>Tracking code:</strong> <code>{{ order.tracking_token }}</code> — keep this safe. You need it, with your order number, to track this order without signing in.</p>
 
   {% if demo_mode %}
   <p class="demo-banner" role="note"><strong>Demo receipt.</strong> This order was paid in demo mode — no real money was collected.</p>

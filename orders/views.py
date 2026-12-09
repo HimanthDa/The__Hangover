@@ -13,6 +13,7 @@ owner, staff, or the guest session that created the order.
 """
 
 from decimal import Decimal
+import hmac
 import re
 import uuid
 
@@ -652,13 +653,17 @@ TRACKING_STAGES = [
 
 
 def track_order(request):
-    """Public order tracking: order number + the email used at
-    checkout. No login needed, so guests can follow their order.
+    """Public order tracking: order number + the tracking code shown
+    on the order page and the receipt. No login needed, so guests
+    can follow their order.
 
-    The email is the second factor: an order number alone shows
-    nothing, and a wrong pair gives the same generic message either
-    way. Lookups are rate-limited per IP (10 per hour) so the
-    sequential order numbers cannot be swept quickly.
+    The order number alone shows nothing, and neither does the
+    checkout email — only the unpredictable tracking code unlocks
+    the order. A wrong pair gives the same generic message either
+    way, so the page never reveals whether the number or the code
+    was wrong. Lookups are rate-limited per IP (10 per hour) and a
+    single order number locks out after 5 failed attempts per hour,
+    so the sequential order numbers cannot be swept by guessing.
     """
     order = None
     if request.method == 'POST':
@@ -673,20 +678,29 @@ def track_order(request):
         cache.set(key, attempts + 1, timeout=3600)
 
         number_raw = (request.POST.get('order_number') or '').strip()
-        email = (request.POST.get('email') or '').strip()
+        token = (request.POST.get('tracking_code') or '').strip()
         try:
             number = int(number_raw)
         except (TypeError, ValueError):
             number = None
-        if number is not None and email:
-            order = Order.objects.filter(
-                id=number, email__iexact=email,
-            ).select_related('delivery_zone').prefetch_related(
-                'items').first()
+        if number is not None and token:
+            order_key = f'ordertrack:order:{number}'
+            failed = cache.get(order_key, 0)
+            if failed < 5:
+                candidate = Order.objects.filter(
+                    id=number,
+                ).select_related('delivery_zone').prefetch_related(
+                    'items').first()
+                if (candidate is not None
+                        and hmac.compare_digest(
+                            candidate.tracking_token or '', token)):
+                    order = candidate
+                else:
+                    cache.set(order_key, failed + 1, timeout=3600)
         if order is None:
             messages.error(
                 request,
-                'No order matches that order number and email. '
+                'No order matches that order number and tracking code. '
                 'Check both and try again.')
     payment = None
     stages = None

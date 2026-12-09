@@ -27,7 +27,7 @@ class OrderAdmin(admin.ModelAdmin):
     list_display = ('id', 'email', 'first_name', 'last_name', 'total', 'status', 'payment_status', 'created_at')
     list_filter = ('status', 'delivery_zone', 'created_at')
     search_fields = ('email', 'first_name', 'last_name')
-    readonly_fields = ('created_at', 'updated_at')
+    readonly_fields = ('created_at', 'updated_at', 'tracking_token')
     date_hierarchy = 'created_at'
     list_per_page = 25
     inlines = [OrderItemInline, PaymentInline]

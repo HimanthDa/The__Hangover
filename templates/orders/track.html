@@ -6,16 +6,17 @@
 {% block content %}
 <div class="container">
   <h1 class="page-title">Track Your Order</h1>
-  <p class="page-subtitle">Enter the order number from your confirmation and the email address you used at checkout.</p>
+  <p class="page-subtitle">Enter the order number and the tracking code shown on your order page and receipt.</p>
 
   <form method="post" action="{% url 'orders:track' %}" class="track-form">
     {% csrf_token %}
     <label for="order_number">Order number</label>
     <input type="text" name="order_number" id="order_number" inputmode="numeric" placeholder="123" required>
-    <label for="email">Email address</label>
-    <input type="email" name="email" id="email" placeholder="you@example.com" required>
+    <label for="tracking_code">Tracking code</label>
+    <input type="text" name="tracking_code" id="tracking_code" placeholder="Your tracking code" required autocomplete="off">
     <button type="submit" class="btn btn-primary">Track Order</button>
   </form>
+  <p style="font-size:0.9rem;">Your tracking code is shown on your order page and receipt. If you lost it, write to support@thehangover.in with your order number.</p>
 
   {% if order %}
   <section class="track-result">

@@ -2,9 +2,20 @@
 Order and OrderItem models for checkout and order management.
 """
 
+import secrets
+
 from django.db import models
 from django.conf import settings
 from products.models import Product
+
+
+def generate_tracking_token():
+    """Unpredictable guest-tracking token (43 URL-safe characters,
+    ~256 bits of entropy). Shown only to the order's owner, on the
+    order page and the receipt, and needed to track the order
+    without signing in. It is never derived from the order number
+    or the customer's email."""
+    return secrets.token_urlsafe(32)
 
 
 class Order(models.Model):
@@ -56,6 +67,17 @@ class Order(models.Model):
     # itself is recorded on the Payment model in the payments app.
     payment_method = models.CharField(max_length=50, default='upi_qr')
     payment_id = models.CharField(max_length=100, blank=True)
+    # Guest-tracking token: the order number alone must never be
+    # enough to see an order. The token is shown only to the order's
+    # owner (order page and receipt); support staff can read it in
+    # the admin to help a customer who lost it. It never expires —
+    # an order stays trackable for its whole life — but guessing is
+    # blocked by the rate limit and the per-order lockout on the
+    # tracking page.
+    tracking_token = models.CharField(
+        max_length=64, unique=True, default=generate_tracking_token,
+        help_text='Guest tracking code. Shown only to the order owner.',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
