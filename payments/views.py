@@ -4,11 +4,13 @@ payments.services, which enforces transactions, idempotency and
 audit logging.
 """
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 from django.views.decorators.http import require_POST
 
 from .forms import ManualVerificationForm, RefundRequestForm
@@ -18,6 +20,7 @@ from .services import (
     can_access_payment,
     get_payment_qr_data_uri,
     is_demo_mode,
+    real_upi_available_for_order,
     refundable_balance,
     refresh_payment_status,
     request_manual_verification,
@@ -43,11 +46,22 @@ def pay(request, payment_uuid):
         return redirect('main:home')
     refresh_payment_status(payment)
     payment.refresh_from_db()
+    # A real-UPI order shows the owner's real QR and no demo content:
+    # the demo banner, demo QR and simulate buttons must never appear
+    # next to a real payment.
+    real_upi = real_upi_available_for_order(payment.order)
+    qr_path = getattr(
+        settings, 'REAL_UPI_QR_STATIC_PATH', 'payments/upi-qr.png')
     return render(request, 'payments/pay.html', {
         'payment': payment,
         'order': payment.order,
-        'qr_data_uri': get_payment_qr_data_uri(payment) if is_demo_mode() else None,
-        'demo_mode': is_demo_mode(),
+        'qr_data_uri': (
+            get_payment_qr_data_uri(payment)
+            if is_demo_mode() and not real_upi else None
+        ),
+        'demo_mode': is_demo_mode() and not real_upi,
+        'real_upi': real_upi,
+        'real_qr_url': static(qr_path) if real_upi else None,
         'verify_form': ManualVerificationForm(),
         'attempts': payment.attempts.order_by('-created_at')[:5],
         'checkout_step': 'confirmation' if payment.status == 'paid' else 'payment',

@@ -29,6 +29,31 @@ def is_demo_mode():
     return getattr(settings, 'PAYMENTS_MODE', 'demo').lower() == 'demo'
 
 
+def order_has_restricted_products(order):
+    """True when any line item is a restricted product (wine)."""
+    return order.items.filter(product__is_restricted=True).exists()
+
+
+def real_upi_available_for_order(order):
+    """True when this order can be paid for real by UPI.
+
+    Only when real UPI is explicitly enabled (REAL_UPI_ENABLED), the
+    order has no restricted products — wines stay demo-only until
+    the store is licensed to sell them — and the real UPI QR image
+    is installed in the static files. The explicit flag matters:
+    real money must never start being collected just because a file
+    happens to exist, and it gives the owner a kill switch.
+    """
+    if not getattr(settings, 'REAL_UPI_ENABLED', False):
+        return False
+    if order_has_restricted_products(order):
+        return False
+    from django.contrib.staticfiles import finders
+    path = getattr(
+        settings, 'REAL_UPI_QR_STATIC_PATH', 'payments/upi-qr.png')
+    return finders.find(path) is not None
+
+
 def generate_provider_order_ref(order):
     """Unique, customer-facing payment reference, e.g. THG-20261208-000123.
 
@@ -85,13 +110,21 @@ def create_payment_for_order(order, user=None):
 
     expiry_minutes = getattr(settings, 'PAYMENTS_QR_EXPIRY_MINUTES', 30)
     with transaction.atomic():
+        # A real-UPI order records a real UPI payment method, never
+        # 'demo', so it can never be completed by simulation.
+        if real_upi_available_for_order(order):
+            method, provider = 'upi_qr', 'upi'
+        elif is_demo_mode():
+            method, provider = 'demo', 'demo'
+        else:
+            method, provider = 'upi_qr', 'upi'
         payment = Payment.objects.create(
             order=order,
             user=user if getattr(user, 'is_authenticated', False) else None,
             amount=Decimal(str(order.total)),
             currency='INR',
-            method='demo' if is_demo_mode() else 'upi_qr',
-            provider='demo' if is_demo_mode() else 'upi',
+            method=method,
+            provider=provider,
             provider_order_ref=generate_provider_order_ref(order),
             status='pending',
             expires_at=timezone.now() + timedelta(minutes=expiry_minutes),
@@ -357,6 +390,9 @@ def simulate_payment(payment, outcome, actor='demo'):
     """
     if not is_demo_mode():
         raise RuntimeError('Simulated payments are disabled outside demo mode.')
+    if real_upi_available_for_order(payment.order):
+        raise RuntimeError(
+            'Simulated payments are disabled for orders payable by real UPI.')
     if outcome == 'success':
         return mark_payment_paid(
             payment,

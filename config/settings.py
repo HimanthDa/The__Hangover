@@ -253,9 +253,24 @@ LOGIN_URL = 'accounts:login'
 
 # Payments (see the payments app)
 # PAYMENTS_MODE: 'demo' (default) uses clearly labelled simulated
-# payments and shows no real personal UPI details. 'production'
-# requires an approved provider; simulated payments are refused there.
+# payments. 'production' requires an approved provider; simulated
+# payments are refused there. Real UPI payments do not need
+# PAYMENTS_MODE to change: when an order has no restricted products
+# and the real QR image below is installed, that order is payable
+# by real UPI even while the rest of the site stays in demo mode.
 PAYMENTS_MODE = os.environ.get('PAYMENTS_MODE', 'demo').lower()
+# Static path of the real UPI QR image, shown on the payment page
+# for orders with no restricted products. The image is the store
+# owner's own UPI QR; it must never be generated from a demo payload.
+REAL_UPI_QR_STATIC_PATH = os.environ.get(
+    'REAL_UPI_QR_STATIC_PATH', 'payments/upi-qr.png')
+# REAL_UPI_ENABLED: real UPI payments are off unless this is
+# set to 1. Real money must never start being collected just
+# because the QR image file exists; this is the explicit switch
+# (set it in Vercel Production when the store goes live with
+# real payments) and the kill switch (unset it to go back to demo).
+REAL_UPI_ENABLED = os.environ.get(
+    'REAL_UPI_ENABLED', '').strip().lower() in ('1', 'true', 'yes')
 PAYMENTS_QR_EXPIRY_MINUTES = int(os.environ.get('PAYMENTS_QR_EXPIRY_MINUTES', '30'))
 PAYMENTS_MAX_QUANTITY_PER_ITEM = int(os.environ.get('PAYMENTS_MAX_QUANTITY_PER_ITEM', '10'))
 

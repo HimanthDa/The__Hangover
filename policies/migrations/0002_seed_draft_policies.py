@@ -58,7 +58,7 @@ The whole site is for customers aged 20 or older, because it sells wine. Wine or
 
 An order is confirmed only after its payment is verified. Placing an order does not by itself confirm it.
 
-The site is currently in demo mode: no real money is collected, and payments shown are simulated.
+Soft drinks, tea and coffee can be paid for by real UPI payment. Wine orders are demo-only for now: no real money is collected for them, and payments shown for wine orders are simulated.
 
 Product information shown is what the store has entered; pack sizes and stock quantities are shown only where the store has provided them.
 
@@ -75,7 +75,7 @@ If a payment fails, check the transaction status in your UPI application. If mon
 
 The store never asks for a UPI PIN, OTP, or banking password.
 
-The site is currently in demo mode: payments are simulated and no real money moves.
+Soft drinks, tea and coffee are paid for by real UPI payment. Wine orders are demo-only for now: no real money is collected for them.
 
 This policy is a draft: no payment provider is connected yet. It must be updated when a provider is approved and connected.""",
     ),

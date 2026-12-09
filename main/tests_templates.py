@@ -110,12 +110,14 @@ class FaqWordingTests(TestCase):
     def test_demo_strip_shows_in_demo_mode(self):
         # Second audit Phase 6: the site must clearly identify
         # itself as a demo store on every page while payments are
-        # simulated, not only at checkout.
+        # simulated, not only at checkout. Real UPI payments now
+        # exist for non-alcohol orders, so the strip states the
+        # split: wines demo-only, other drinks payable by UPI.
         response = self.client.get(reverse('main:home'))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
-        self.assertIn('Demo store', content)
-        self.assertIn('no real money is collected', content)
+        self.assertIn('Wines are demo-only', content)
+        self.assertIn('can be paid for by UPI', content)
 
 
 class DynamicCountTests(TestCase):

@@ -96,7 +96,29 @@
           <button type="submit" class="btn btn-primary">Check Payment Status</button>
         </form>
       {% else %}
-        {% if not demo_mode %}
+        {% if real_upi %}
+        <h3 style="margin-bottom: 0.5rem;">Pay with any UPI app</h3>
+        <p style="color: #666; font-size: 0.95rem; margin-bottom: 1.5rem;">Google Pay / PhonePe / Paytm / BHIM</p>
+        <div style="display: inline-block; padding: 1rem; background: #fff; border: 2px solid #eee; border-radius: 12px; margin-bottom: 1rem; text-align: center;">
+          <img src="{{ real_qr_url }}" alt="UPI payment QR code" style="width:220px; height:220px; display:block; margin: 0 auto;"/>
+          <p style="font-size: 0.85rem; color: #666; margin: 0.5rem 0 0;">Scan and pay the exact total: ₹{{ payment.amount }}.</p>
+        </div>
+        <p style="color: #555;"><strong>This is a real payment.</strong> The QR code does not fill in the amount — pay the exact total shown above. Your order is confirmed only after the store verifies your payment.</p>
+
+        <form method="post" action="{% url 'payments:check_status' payment.uuid %}" style="margin-bottom: 1.5rem;">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.85rem; font-size: 1.05rem;">Check Payment Status</button>
+        </form>
+
+        <hr style="border: none; border-top: 1px solid #eee; margin: 1.5rem 0;">
+        <h3 style="margin-bottom: 0.5rem;">Already paid? Submit your transaction reference</h3>
+        <p style="color: #666; font-size: 0.95rem;">Enter the UTR from your UPI app. We verify it manually before confirming your order — submitting a reference does not mark the order paid by itself.</p>
+        <form method="post" action="{% url 'payments:submit_reference' payment.uuid %}">
+          {% csrf_token %}
+          {{ verify_form.customer_reference }}
+          <button type="submit" class="btn btn-secondary" style="margin-top: 0.5rem;">Submit for Verification</button>
+        </form>
+        {% elif not demo_mode %}
         <p><strong>Live payments are not configured yet.</strong> A payment provider has not been approved or connected for this store. Please contact <a href="mailto:support@thehangover.in">support@thehangover.in</a> about your order #{{ order.id }}.</p>
         {% else %}
         <h3 style="margin-bottom: 0.5rem;">Pay with any UPI app</h3>
