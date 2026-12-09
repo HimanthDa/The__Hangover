@@ -7,6 +7,9 @@ Sellers are owner-curated picks (is_best_seller), never a sales
 ranking — the store has no sales data yet.
 """
 
+import json
+import re
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -76,8 +79,16 @@ class HomepageBase(TestCase):
 class HeroTests(HomepageBase):
     def test_new_headline_and_ctas(self):
         content = self.home_content()
-        self.assertIn('Premium Drinks Curated for Every Taste', content)
+        self.assertIn(
+            'From Morning-After Brews to Evening Mixers — Curated '
+            'Drinks for Every Mood.', content)
+        self.assertNotIn('Premium Drinks Curated for Every Taste', content)
         self.assertNotIn('Good drinks, made easy', content)
+        self.assertIn(
+            'Explore handpicked specialty coffees, artisanal teas, '
+            'and refreshing cold drinks delivered across India',
+            content)
+        self.assertIn('curated cellar wine showcase', content)
         self.assertIn('Shop Best Sellers', content)
         self.assertIn('Browse Collections', content)
         self.assertIn('href="#best-sellers"', content)
@@ -176,15 +187,25 @@ class BestSellerTests(HomepageBase):
 
 
 class WineDemoPreservedTests(TestCase):
-    def test_wine_only_homepage_has_no_add_to_cart(self):
+    """Featured Drinks shows only purchasable products: demo wines
+    are filtered out of the loop, while the wine category still
+    discloses demo-only."""
+
+    def test_featured_loop_excludes_demo_wines(self):
         wines = Category.objects.create(name='Wines', slug='wines')
+        soft = Category.objects.create(
+            name='Soft Drinks', slug='soft-drinks')
         make_product('Tempranillo Reserva', 'tempranillo-reserva',
                      wines, price=1250, is_restricted=True, featured=True)
-        response = self.client.get(HOME_URL)
-        self.assertEqual(response.status_code, 200)
-        content = response.content.decode()
-        self.assertIn('Demo Only', content)
-        self.assertNotIn('Add to Cart', content)
+        make_product('Classic Cola', 'classic-cola', soft, price=45,
+                     featured=True)
+        content = self.client.get(HOME_URL).content.decode()
+        start = content.index('id="featured-drinks"')
+        featured = content[start:]
+        self.assertIn('Classic Cola', featured)
+        self.assertNotIn('Tempranillo Reserva', featured)
+        self.assertIn('Add to Cart', featured)
+        self.assertIn('Demo collection', content)
 
 
 class TestimonialTests(HomepageBase):
@@ -249,6 +270,18 @@ class FaqTests(HomepageBase):
         self.assertIn('photo of the damage', content)
         self.assertNotIn('guaranteed', content.lower())
 
+    def test_pay_answer_uses_positive_upi_framing(self):
+        content = self.home_content()
+        self.assertIn('zero gateway fees', content)
+        self.assertIn('GPay, PhonePe, Paytm', content)
+        self.assertIn('12-digit UPI Ref/UTR number', content)
+        self.assertIn('never asks for your UPI PIN or OTP', content)
+        # No invented verification SLA.
+        self.assertNotIn('15 minutes', content)
+        # No invented delivery times or fees anywhere on the page.
+        self.assertNotIn('24–48 hours', content)
+        self.assertNotIn('₹499', content)
+
 
 class BrandStoryTests(HomepageBase):
     def test_brand_story_states_facts_only(self):
@@ -271,6 +304,9 @@ class NewsletterTests(TestCase):
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
         self.assertIn('Get New Arrivals', content)
+        self.assertIn(
+            'Join beverage lovers getting early access', content)
+        self.assertNotIn('₹100 Off', content)
         self.assertIn('newsletter-signup', content)
         self.assertIn('name="email"', content)
 
@@ -310,3 +346,147 @@ class NewsletterTests(TestCase):
             NEWSLETTER_URL, {'email': 'fan5@example.com'}, follow=True)
         self.assertEqual(NewsletterSignup.objects.count(), 5)
         self.assertContains(response, 'several times already')
+
+
+class AnnouncementBarTests(HomepageBase):
+    """One announcement bar only, in the owner's words, with the
+    count from the database. The site-wide demo disclaimer was
+    removed at his explicit direction — disclosure now lives on the
+    wine surfaces only."""
+
+    def test_single_announcement_bar_with_owner_copy(self):
+        content = self.home_content()
+        count = Product.objects.filter(
+            is_active=True, in_stock=True).count()
+        self.assertIn(
+            f'{count} Curated Beverages Delivered Across India',
+            content)
+        self.assertIn('Instant Zero-Fee UPI Checkout', content)
+        self.assertIn('Shop all', content)
+
+    def test_site_wide_demo_disclaimer_removed(self):
+        content = self.home_content()
+        self.assertNotIn('demo-strip', content)
+        self.assertNotIn('Wines are demo-only for now', content)
+        self.assertNotIn("can't be bought for real yet", content)
+        # Wine surfaces still disclose demo-only.
+        self.assertIn('Demo collection', content)
+
+
+class WhySubtitleTests(HomepageBase):
+    def test_why_subtitle_uses_owner_copy(self):
+        content = self.home_content()
+        self.assertIn(
+            'curated drinks in one shop — specialty coffees, '
+            'artisanal teas, refreshing soft drinks, and our cellar '
+            'showcase.', content)
+        why = content[content.index('id="why-shop-with-us"'):
+                      content.index('id="best-sellers"')]
+        self.assertNotIn('demo-only wine collection', why)
+
+
+class PackSizeTests(TestCase):
+    def test_pack_size_shown_when_supplied(self):
+        soft = Category.objects.create(
+            name='Soft Drinks', slug='soft-drinks')
+        make_product('Classic Cola', 'classic-cola', soft, price=45,
+                     featured=True)
+        cola = Product.objects.get(slug='classic-cola')
+        cola.package_size = '750 ml bottle'
+        cola.save()
+        content = self.client.get(HOME_URL).content.decode()
+        self.assertIn('750 ml bottle', content)
+        self.assertIn('product-card-pack', content)
+
+    def test_fallback_when_pack_size_missing(self):
+        soft = Category.objects.create(
+            name='Soft Drinks', slug='soft-drinks')
+        make_product('Classic Cola', 'classic-cola', soft, price=45,
+                     featured=True)
+        content = self.client.get(HOME_URL).content.decode()
+        self.assertIn('Pack size not listed', content)
+        self.assertIn('product-card-pack-empty', content)
+
+
+class BestSellerBadgeTests(HomepageBase):
+    def test_badge_only_on_flagged_picks(self):
+        content = self.home_content()
+        section = self.best_sellers_slice(content)
+        self.assertEqual(section.count('best-seller-badge'), 4)
+        self.assertEqual(section.count('Best Seller</span>'), 4)
+
+    def test_no_badge_on_restricted_wine(self):
+        # Verify age through the real endpoint: writing client.session
+        # directly is unreliable with the signed-cookie session backend.
+        response = self.client.post(
+            reverse('main:age_verify'), {'date_of_birth': '1990-01-01'})
+        self.assertEqual(response.status_code, 200)
+        url = reverse('products:list_by_category',
+                      kwargs={'category_slug': 'wines'})
+        content = self.client.get(url).content.decode()
+        self.assertIn('Demo Only', content)
+        self.assertNotIn('best-seller-badge', content)
+
+    def test_no_rating_row_anywhere(self):
+        content = self.home_content()
+        self.assertNotIn('\u2605 4.8', content)  # no fabricated star rating
+        self.assertNotIn('4.8 \u2022 Authentic Brand', content)
+
+
+class TitleTests(HomepageBase):
+    def test_homepage_title(self):
+        content = self.home_content()
+        self.assertIn(
+            '<title>The Hangover | Buy Specialty Coffee, Artisanal '
+            'Tea &amp; Cold Drinks Online in India</title>', content)
+
+
+class CategoryHeadingTests(HomepageBase):
+    def test_category_card_headings_are_h3(self):
+        content = self.home_content()
+        self.assertEqual(
+            content.count('<h3 class="category-card-title">'), 3)
+        self.assertNotIn('<h2 class="category-card-title">', content)
+
+
+class FaqJsonLdTests(HomepageBase):
+    def _faq_page(self, content):
+        blocks = re.findall(
+            r'<script type="application/ld\+json">(.*?)</script>',
+            content, re.DOTALL)
+        self.assertTrue(blocks, 'no JSON-LD block on the homepage')
+        parsed = [json.loads(block) for block in blocks]
+        faq_pages = [block for block in parsed
+                     if isinstance(block, dict)
+                     and block.get('@type') == 'FAQPage']
+        self.assertEqual(len(faq_pages), 1)
+        return faq_pages[0]
+
+    def test_faq_schema_matches_published_faq(self):
+        content = self.home_content()
+        faq = self._faq_page(content)
+        questions = [item['name'] for item in faq['mainEntity']]
+        summaries = re.findall(r'<summary>(.*?)</summary>', content)
+        self.assertEqual(len(questions), 16)
+        self.assertEqual(sorted(questions), sorted(summaries))
+
+    def test_faq_schema_answers_match_the_page(self):
+        content = self.home_content()
+        faq = self._faq_page(content)
+        by_name = {item['name']: item['acceptedAnswer']['text']
+                   for item in faq['mainEntity']}
+        self.assertIn('zero gateway fees', by_name['How do I pay?'])
+        self.assertNotIn('15 minutes', by_name['How do I pay?'])
+        self.assertIn('not published yet',
+                      by_name['How long does delivery take?'])
+        for text in by_name.values():
+            self.assertNotIn('24–48 hours', text)
+            self.assertNotIn('₹499', text)
+
+
+class FssaiTests(HomepageBase):
+    def test_footer_fssai_block(self):
+        content = self.home_content()
+        self.assertIn('FSSAI Lic. No.: Pending', content)
+        self.assertIn('100% Authentic Branded Beverages', content)
+        self.assertIn('footer-fssai', content)

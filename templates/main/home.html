@@ -8,12 +8,12 @@
 <!-- Hero Section -->
 <section class="hero hero--redesigned">
   <div class="container hero-inner">
-    <h1 class="hero-title">Premium Drinks Curated for Every Taste</h1>
+    <h1 class="hero-title">From Morning-After Brews to Evening Mixers — Curated Drinks for Every Mood.</h1>
     <hr class="hero-rule">
-    <p class="hero-subtitle">Explore handpicked coffees, teas and refreshing beverages, plus a demo-only wine collection — carefully selected for quality and taste.</p>
+    <p class="hero-subtitle">Explore handpicked specialty coffees, artisanal teas, and refreshing cold drinks delivered across India — plus explore our curated cellar wine showcase.</p>
     <div class="hero-ctas">
       <a href="{% if best_sellers %}#best-sellers{% else %}#featured-drinks{% endif %}" class="hero-cta">Shop Best Sellers</a>
-      <a href="#categories" class="btn btn-secondary hero-cta-secondary">Browse Collections</a>
+      <a href="#categories" class="hero-cta-secondary">Browse Collections</a>
     </div>
     <p class="hero-trust">✓ Secure Checkout &nbsp;·&nbsp; ✓ Curated Premium Selection &nbsp;·&nbsp; ✓ Pay securely by UPI &nbsp;·&nbsp; ✓ Support by email and contact form</p>
     <img src="{% static 'images/hero-sketches.webp' %}" alt="White pencil sketches of a soft drink bottle, a cold drink with ice, a cup of tea, a cup of coffee and a wine bottle with a glass" class="hero-sketches">
@@ -37,7 +37,7 @@
   <div class="container">
     <div class="section-header">
       <h2 class="section-title">Why Shop With The Hangover?</h2>
-      <p class="section-subtitle">{{ product_count }} drink{{ product_count|pluralize }}, one shop — soft drinks, cold drinks, tea, coffee and a demo-only wine collection.</p>
+      <p class="section-subtitle">{{ product_count }} curated drink{{ product_count|pluralize }} in one shop — specialty coffees, artisanal teas, refreshing soft drinks, and our cellar showcase.</p>
     </div>
     <div class="why-grid">
       <div class="why-card">
@@ -53,7 +53,7 @@
       <div class="why-card">
         <div class="why-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM21 14v.01M14 21v.01M18 18h.01"/></svg></div>
         <h3>Secure Payments</h3>
-        <p>Pay securely by UPI. Your order is confirmed only after the store verifies your payment.</p>
+        <p>Pay instantly with zero gateway fees using any UPI app — scan the QR code at checkout and submit your 12-digit UTR. Your order is confirmed only after the store verifies your payment.</p>
       </div>
       <div class="why-card">
         <div class="why-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></div>
@@ -233,7 +233,7 @@ shown. When there are none, the section is hidden — no invented quotes.{% endc
     <h3 class="faq-category">Payment</h3>
     <details class="faq-item">
       <summary>How do I pay?</summary>
-      <p>Place your order first — a UPI QR code appears on the next page. For soft drinks, tea and coffee, that QR takes a real payment: scan it with any UPI app, pay the exact order total, then submit your UPI transaction reference (UTR) on the same page. The store verifies the reference before confirming your order. Wine orders are demo-only for now and can't be paid for. The store never asks for your UPI PIN or OTP.</p>
+      <p>Place your order first — a UPI QR code appears on the next page. Pay instantly with zero gateway fees using any UPI app (GPay, PhonePe, Paytm). Scan the QR code at checkout, enter your 12-digit UPI Ref/UTR number, and our team verifies and confirms your order. For soft drinks, tea and coffee, that QR takes a real payment: pay the exact order total. Wine orders are demo-only for now and can't be paid for. The store never asks for your UPI PIN or OTP.</p>
     </details>
     <details class="faq-item">
       <summary>What should I do if my payment fails or remains pending?</summary>
@@ -281,6 +281,144 @@ shown. When there are none, the section is hidden — no invented quotes.{% endc
     <a href="{% url 'products:list' %}" class="btn btn-primary final-cta-btn">Shop Now</a>
     <p class="final-cta-trust">Secure Payments • Authentic Products • Dedicated Support</p>
   </div>
-</section>
+{% comment %}FAQPage structured data: generated from the FAQ answers
+published above, so search results show the same wording visitors
+see. Keep the two in sync when a question or answer changes.{% endcomment %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "What does The Hangover sell?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "{{ product_count }} drink{{ product_count|pluralize }} across five categories: soft drinks, cold drinks, tea, coffee and wines. Browse a category above or use the search to find a drink by name or brand."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How does delivery work?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Delivery is available all over India. Enter your delivery PIN code at checkout: if a delivery zone covers your PIN, the shipping charge (if any) is shown before you pay and added to the total. If no zone covers it, there is no delivery charge."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How long does delivery take?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Delivery times are not published yet. Delivery availability is checked by PIN code at checkout, and any delivery charge is shown before you pay. If you need an estimate for your order, write to support@thehangover.in with your PIN code."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I track my order?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Use the Track Order link in the footer with your order number and the tracking code shown on your order page and receipt. Signed-in customers can also open My Orders from the Account menu. Each order shows its items, total and status."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I cancel my order?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Write to support@thehangover.in with your order number. Whether it can be cancelled depends on the order's status — an order that has already been dispatched cannot be cancelled. See the Cancellation Policy in the footer for the full wording."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Are all products authentic?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Every product is a genuine branded drink, shown with its brand, ingredients and price."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How are wines stored?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Our wines are a demo-only collection — they are not sold or shipped, so no wine storage or delivery is involved. The drinks we actually deliver are soft drinks, tea and coffee."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I pay?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Place your order first — a UPI QR code appears on the next page. Pay instantly with zero gateway fees using any UPI app (GPay, PhonePe, Paytm). Scan the QR code at checkout, enter your 12-digit UPI Ref/UTR number, and our team verifies and confirms your order. For soft drinks, tea and coffee, that QR takes a real payment: pay the exact order total. Wine orders are demo-only for now and can't be paid for. The store never asks for your UPI PIN or OTP."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What should I do if my payment fails or remains pending?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "If your payment fails, check the transaction status in your UPI application. If money has been debited or the transaction remains pending, do not attempt another payment until the original transaction has been reconciled. You can check your order status or contact customer support using your order number and transaction reference."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What if I paid twice for the same order?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Do not try a third payment. Check the transaction status of both payments in your UPI app, then write to support@thehangover.in with your order number and both transaction references. The store checks both payments against its records; a duplicate payment that was actually received can be refunded — ask for a refund from the order page, Payment History, or by writing to support."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I ask for a refund?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "From the payment page, the order page, or Payment History — look for Request a Refund. You can ask for a full or partial refund of a verified payment. The store reviews every request; an approved refund is returned to the payment method you used. You can follow the status on the My Refunds page."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What if my order arrives damaged?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Write to support@thehangover.in with your order number and a photo of the damage. The store reviews it under the Return & Refund Policy — see the policy in the footer for the full wording."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Do I need to be 20 or older?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. The whole site is 20+ because we sell wine. You enter your date of birth once to browse, and wine orders are checked again at checkout."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Why do you ask for my date of birth?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Wine is an age-restricted product, so we check that you are 20 or older before showing wine pages and again before a wine order is placed. We store only the fact that you were verified — not your date of birth itself."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How can I contact support?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Write to support@thehangover.in or use the Contact page. Include your order number for order help, or the payment reference shown on the payment page for payment help."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Do you offer customer support?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes — write to support@thehangover.in or use the Contact page. Include your order number for order help, or the payment reference for payment help."
+      }
+    }
+  ]
+}
+</script>
 
 {% endblock %}

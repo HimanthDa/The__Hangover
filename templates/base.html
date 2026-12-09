@@ -4,18 +4,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}The Hangover{% endblock %} | Premium Beverages & Wine Marketplace</title>
+    <title>{% block title %}The Hangover{% endblock %} | Buy Specialty Coffee, Artisanal Tea &amp; Cold Drinks Online in India</title>
     <meta name="description" content="{{ meta_description|default:'The Hangover is a curated beverage marketplace — soft drinks, cold drinks, teas, coffees and wines in one place.' }}">
     <meta name="robots" content="{% block meta_robots %}index, follow{% endblock %}">
     <link rel="canonical" href="{{ canonical_url }}">
     <meta property="og:site_name" content="The Hangover">
     <meta property="og:type" content="{{ og_type|default:'website' }}">
-    <meta property="og:title" content="{{ og_title|default:'The Hangover | Premium Beverages & Wine Marketplace' }}">
+    <meta property="og:title" content="{{ og_title|default:'The Hangover | Buy Specialty Coffee, Artisanal Tea & Cold Drinks Online in India' }}">
     <meta property="og:description" content="{{ og_description|default:meta_description|default:'The Hangover is a curated beverage marketplace — soft drinks, cold drinks, teas, coffees and wines in one place.' }}">
     <meta property="og:url" content="{{ canonical_url }}">
     <meta property="og:image" content="{{ og_image|default:default_og_image }}">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="{{ og_title|default:'The Hangover | Premium Beverages & Wine Marketplace' }}">
+    <meta name="twitter:title" content="{{ og_title|default:'The Hangover | Buy Specialty Coffee, Artisanal Tea & Cold Drinks Online in India' }}">
     <meta name="twitter:description" content="{{ og_description|default:meta_description|default:'The Hangover is a curated beverage marketplace — soft drinks, cold drinks, teas, coffees and wines in one place.' }}">
     {% if structured_data %}<script type="application/ld+json">{{ structured_data|safe }}</script>{% endif %}
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
@@ -25,12 +25,9 @@
 </head>
 <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
-    {% if demo_mode %}
-    <div class="demo-strip" role="note">Wines are demo-only for now — they can't be bought for real yet. Soft drinks, tea and coffee can be paid for by UPI.</div>
-    {% endif %}
     <!-- Navigation -->
     <header class="site-header">
-        <div class="promo-strip">{{ product_count }} drink{{ product_count|pluralize }} in one place — soft drinks, cold drinks, tea, coffee &amp; wines. <a href="{% url 'products:list' %}">Shop all</a></div>
+        <div class="promo-strip">{{ product_count }} Curated Beverages Delivered Across India • Instant Zero-Fee UPI Checkout <a href="{% url 'products:list' %}">Shop all</a></div>
         <div class="container header-inner">
             <a href="{% url 'main:home' %}" class="logo">The Hangover<span>.</span></a>
             <button class="nav-toggle" type="button" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
@@ -103,7 +100,7 @@
         <div class="container">
             <div class="footer-newsletter" id="newsletter">
                 <h3>Get New Arrivals &amp; Exclusive Offers</h3>
-                <p>New drinks and offers, straight to your inbox.</p>
+                <p>Join beverage lovers getting early access to small-batch coffees, teas, and seasonal drops.</p>
                 <form action="{% url 'main:newsletter_signup' %}" method="post" class="newsletter-form">
                     {% csrf_token %}
                     <label for="newsletter-email" class="visually-hidden">Email address</label>
@@ -116,6 +113,7 @@
                     <h3>The Hangover</h3>
                     <p>A curated beverage marketplace.</p>
                     <p><a href="mailto:support@thehangover.in">support@thehangover.in</a></p>
+                    <p class="footer-fssai">FSSAI Lic. No.: Pending • 100% Authentic Branded Beverages</p>
                 </div>
                 <div class="footer-col">
                     <h4>Shop</h4>

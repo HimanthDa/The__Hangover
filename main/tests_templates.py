@@ -109,16 +109,17 @@ class FaqWordingTests(TestCase):
             'delivery details with you after ordering', content)
 
     def test_demo_strip_shows_in_demo_mode(self):
-        # Second audit Phase 6: the site must clearly identify
-        # itself as a demo store on every page while payments are
-        # simulated, not only at checkout. Real UPI payments now
-        # exist for non-alcohol orders, so the strip states the
-        # split: wines demo-only, other drinks payable by UPI.
+        # Owner override (Dec 2026): the site-wide demo disclaimer
+        # was removed at his explicit direction. Disclosure now lives
+        # on the wine surfaces only — the Wines category card and the
+        # /wines category page — while Demo Only badges, View Details
+        # and server-side rejection stay in place.
         response = self.client.get(reverse('main:home'))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
-        self.assertIn('Wines are demo-only', content)
-        self.assertIn('can be paid for by UPI', content)
+        self.assertNotIn('Wines are demo-only for now', content)
+        self.assertNotIn("can't be bought for real yet", content)
+        self.assertIn('Demo collection', content)
 
 
 class DynamicCountTests(TestCase):
@@ -132,9 +133,9 @@ class DynamicCountTests(TestCase):
         response = self.client.get(reverse('main:home'))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
-        self.assertIn('3 drinks, one shop', content)
+        self.assertIn('3 curated drinks in one shop', content)
         self.assertIn('3 drinks across five categories', content)
-        self.assertIn('3 drinks in one place', content)
+        self.assertIn('3 Curated Beverages Delivered Across India', content)
         self.assertNotIn('53 drinks', content)
 
     def test_out_of_stock_product_not_counted(self):
@@ -143,7 +144,7 @@ class DynamicCountTests(TestCase):
         response = self.client.get(reverse('main:home'))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
-        self.assertIn('1 drink, one shop', content)
+        self.assertIn('1 curated drink in one shop', content)
         self.assertNotIn('2 drinks', content)
 
 

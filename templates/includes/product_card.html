@@ -6,6 +6,9 @@ to two lines by CSS (.product-card-desc), not truncated in the template,
 so the full text stays in the page.
 {% endcomment %}
 <article class="product-card">
+  {% comment %}Best Seller: only on owner-flagged picks, never on
+  restricted (demo-only) products — a flagged wine never shows it.{% endcomment %}
+  {% if product.is_best_seller and not product.is_restricted %}<span class="best-seller-badge">Best Seller</span>{% endif %}
   <a href="{% url 'products:detail' product.slug %}">
     {% if product.image_url %}
       <img src="{{ product.image_url }}" alt="{{ product.name }}" class="product-card-image" loading="lazy">
@@ -17,10 +20,19 @@ so the full text stays in the page.
     <a href="{% url 'products:detail' product.slug %}" style="text-decoration:none;color:inherit;">
       <h3 class="product-card-title">{{ product.name }}</h3>
       <p class="product-card-brand">{{ product.brand }}</p>
+      {% comment %}Pack size uses the real display value (package_size,
+      else net quantity + unit, else volume). When the store has not
+      supplied one, the muted fallback keeps cards aligned instead
+      of inventing a size.{% endcomment %}
+      {% if product.package_display %}
+      <p class="product-card-pack">{{ product.package_display }}</p>
+      {% else %}
+      <p class="product-card-pack product-card-pack-empty">Pack size not listed</p>
+      {% endif %}
       <p class="product-card-desc">{{ product.description }}</p>
     </a>
     <p class="product-card-price">
-      ₹{{ product.price|floatformat:0|intcomma }}{% if product.package_display %} · {{ product.package_display }}{% endif %}
+      ₹{{ product.price|floatformat:0|intcomma }}
       {% if product.is_restricted %}<span class="demo-price-note">Illustrative price — demo only, not a commercial offer</span>{% endif %}
     </p>
     {% if product.is_restricted %}
