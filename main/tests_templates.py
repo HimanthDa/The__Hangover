@@ -106,3 +106,13 @@ class FaqWordingTests(TestCase):
         self.assertNotIn(
             'no delivery charge is added and the store confirms the '
             'delivery details with you after ordering', content)
+
+    def test_demo_strip_shows_in_demo_mode(self):
+        # Second audit Phase 6: the site must clearly identify
+        # itself as a demo store on every page while payments are
+        # simulated, not only at checkout.
+        response = self.client.get(reverse('main:home'))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn('Demo store', content)
+        self.assertIn('no real money is collected', content)

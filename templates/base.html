@@ -25,6 +25,9 @@
 </head>
 <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
+    {% if demo_mode %}
+    <div class="demo-strip" role="note">Demo store — no real money is collected and no orders are fulfilled. Payments are simulated.</div>
+    {% endif %}
     <!-- Navigation -->
     <header class="site-header">
         <div class="promo-strip">53 drinks in one place — soft drinks, cold drinks, tea, coffee &amp; wines. <a href="{% url 'products:list' %}">Shop all</a></div>

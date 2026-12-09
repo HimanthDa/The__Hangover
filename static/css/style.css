@@ -121,6 +121,17 @@ body {
   padding: 0.45rem 1rem;
 }
 
+/* Demo-store notice: shown on every page while payments are
+   simulated, so nobody mistakes the site for a real retailer. */
+.demo-strip {
+  background: #fff3cd;
+  color: #664d03;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.45rem 1rem;
+}
+
 .promo-strip a {
   color: #fff;
   font-weight: 600;
