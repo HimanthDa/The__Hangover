@@ -105,15 +105,7 @@
                 <div class="footer-col">
                     <h3>The Hangover</h3>
                     <p>A curated beverage marketplace.</p>
-                </div>
-                <div class="footer-col">
-                    <h4>Categories</h4>
-                    <ul>
-                        <li><a href="{% url 'products:list' %}">All Products</a></li>
-                        <li><a href="{% url 'products:list_by_category' category_slug='soft-cold-drinks' %}">Soft Drinks & Cold Drinks</a></li>
-                        <li><a href="{% url 'products:list_by_category' category_slug='tea-coffee' %}">Tea & Coffee</a></li>
-                        <li><a href="{% url 'products:list_by_category' category_slug='wines' %}">Wines</a></li>
-                    </ul>
+                    <p><a href="mailto:support@thehangover.in">support@thehangover.in</a></p>
                 </div>
                 <div class="footer-col">
                     <h4>Shop</h4>
@@ -131,19 +123,20 @@
                         <li><a href="{% url 'payments:history' %}">Payment History</a></li>
                         <li><a href="{% url 'payments:refunds' %}">My Refunds</a></li>
                         <li><a href="{% url 'main:home' %}#faq">FAQs</a></li>
+                        <li><a href="{% url 'main:contact' %}">Contact Us</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">
                     <h4>Company</h4>
                     <ul>
                         <li><a href="{% url 'main:about' %}">About Us</a></li>
-                        <li><a href="{% url 'main:site_history' %}">The Hangover Story</a></li>
+                        <li><a href="{% url 'main:site_history' %}">Our Story</a></li>
                         <li><a href="{% url 'main:drink_history' %}">Drink History</a></li>
                         <li><a href="{% url 'main:wine_history' %}">Wine History</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">
-                    <h4>Legal</h4>
+                    <h4>Legal and Policies</h4>
                     <ul>
                         <li><a href="{% url 'policies:detail' slug='terms-and-conditions' %}">Terms &amp; Conditions</a></li>
                         <li><a href="{% url 'policies:detail' slug='privacy-policy' %}">Privacy Policy</a></li>
@@ -154,12 +147,6 @@
                         <li><a href="{% url 'policies:detail' slug='responsible-drinking' %}">Responsible Drinking</a></li>
                         <li><a href="{% url 'policies:detail' slug='grievance-redressal' %}">Grievance Redressal</a></li>
                     </ul>
-                </div>
-                <div class="footer-col">
-                    <h4>Support</h4>
-                    <p><a href="mailto:support@thehangover.in">support@thehangover.in</a></p>
-                    <p><a href="{% url 'main:contact' %}">Contact Us</a></p>
-                    <p><a href="{% url 'policies:detail' slug='contact-us' %}">Contact &amp; Support</a></p>
                 </div>
             </div>
             <p class="footer-copy">&copy; {% now "Y" %} The Hangover. All rights reserved.</p>

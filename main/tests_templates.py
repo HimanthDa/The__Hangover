@@ -142,3 +142,42 @@ class DynamicCountTests(TestCase):
         content = response.content.decode()
         self.assertIn('1 drink, one shop', content)
         self.assertNotIn('2 drinks', content)
+
+
+class FooterTests(TestCase):
+    """Second audit Phase 10: the footer is one Shop column, one
+    Customer Care column, one Company column and one Legal and
+    Policies column — no duplicated Categories column, no separate
+    Support column, and the support email appears once."""
+
+    def _footer(self):
+        response = self.client.get(reverse('main:home'))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        start = content.index('<footer')
+        end = content.index('</footer>')
+        return content[start:end]
+
+    def test_footer_has_no_duplicate_categories_column(self):
+        footer = self._footer()
+        self.assertNotIn('<h4>Categories</h4>', footer)
+        self.assertNotIn('<h4>Support</h4>', footer)
+        self.assertEqual(footer.count('All Products'), 1)
+        self.assertEqual(footer.count('Soft Drinks &amp; Cold Drinks'), 1)
+
+    def test_footer_has_the_four_groups(self):
+        footer = self._footer()
+        for heading in ('Shop', 'Customer Care', 'Company',
+                        'Legal and Policies'):
+            self.assertIn(f'<h4>{heading}</h4>', footer)
+        self.assertIn('Contact Us', footer)
+        self.assertIn('Our Story', footer)
+        self.assertIn('Grievance Redressal', footer)
+
+    def test_support_email_shown_once_in_footer(self):
+        footer = self._footer()
+        # One mailto link in the brand column (the address appears
+        # twice as text because it is both the link target and its
+        # label, so the link itself is what is counted).
+        self.assertEqual(
+            footer.count('mailto:support@thehangover.in'), 1)
