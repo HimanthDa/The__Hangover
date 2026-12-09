@@ -16,12 +16,12 @@ from django.urls import reverse
 from products.models import Category, Product
 
 
-def make_product(name='Cola', slug='cola', price=50):
+def make_product(name='Cola', slug='cola', price=50, in_stock=True):
     category, _ = Category.objects.get_or_create(
         name='Soft Drinks', slug='soft-drinks')
     return Product.objects.create(
         category=category, name=name, slug=slug, brand='BrandX',
-        price=price, description='A refreshing cola.', in_stock=True)
+        price=price, description='A refreshing cola.', in_stock=in_stock)
 
 
 class TemplateLeakTests(TestCase):
@@ -116,3 +116,29 @@ class FaqWordingTests(TestCase):
         content = response.content.decode()
         self.assertIn('Demo store', content)
         self.assertIn('no real money is collected', content)
+
+
+class DynamicCountTests(TestCase):
+    """Second audit Phase 8: the catalogue count shown on the site
+    must come from the database, never from a hardcoded number."""
+
+    def test_homepage_count_matches_database(self):
+        make_product(name='Cola', slug='cola', price=50)
+        make_product(name='Lemonade', slug='lemonade', price=60)
+        make_product(name='Iced Tea', slug='iced-tea', price=70)
+        response = self.client.get(reverse('main:home'))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn('3 drinks, one shop', content)
+        self.assertIn('3 drinks across five categories', content)
+        self.assertIn('3 drinks in one place', content)
+        self.assertNotIn('53 drinks', content)
+
+    def test_out_of_stock_product_not_counted(self):
+        make_product(name='Cola', slug='cola', price=50)
+        make_product(name='Gone', slug='gone', price=60, in_stock=False)
+        response = self.client.get(reverse('main:home'))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn('1 drink, one shop', content)
+        self.assertNotIn('2 drinks', content)

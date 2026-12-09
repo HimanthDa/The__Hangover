@@ -10,7 +10,7 @@ from products.models import Category, Product
 
 
 def make_product(name='Cola', slug='cola', price=50, in_stock=True):
-    category = Category.objects.create(
+    category, _ = Category.objects.get_or_create(
         name='Soft Drinks', slug='soft-drinks')
     return Product.objects.create(
         category=category, name=name, slug=slug, brand='BrandX',
@@ -20,11 +20,16 @@ def make_product(name='Cola', slug='cola', price=50, in_stock=True):
 
 class SeoHeadTests(TestCase):
     def test_home_has_meta_canonical_og_and_organization(self):
+        # The catalogue count in the meta description comes from the
+        # database, so the test seeds products first.
+        make_product(name='Cola', slug='cola', price=50)
+        make_product(name='Lemonade', slug='lemonade', price=60)
         response = self.client.get(reverse('main:home'))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
         self.assertIn('name="description"', content)
-        self.assertIn('53 soft drinks', content)
+        self.assertIn('2 drinks across', content)
+        self.assertNotIn('53 soft drinks', content)
         self.assertIn('rel="canonical"', content)
         self.assertIn('https://the-hangover-ne58.vercel.app/', content)
         self.assertIn('og:title', content)
@@ -196,17 +201,26 @@ class QueryTests(TestCase):
                 reverse('cart:add', args=[product.id]), {'quantity': '1'})
         five_items = self._count_queries(reverse('cart:cart'))
         self.assertEqual(len(one_item), len(five_items))
+        # The catalogue-count query (SELECT COUNT(*) ...) from the
+        # context processor is one bounded query per request, not
+        # per cart item, so it is excluded from the N+1 count.
         product_queries = [
             q for q in five_items
-            if 'products_product' in q['sql']]
+            if 'products_product' in q['sql']
+            and 'COUNT(' not in q['sql']]
         self.assertEqual(len(product_queries), 1)
 
     def test_product_detail_uses_select_related(self):
         product = make_product()
         ctx = self._count_queries(
             reverse('products:detail', args=[product.slug]))
+        # The catalogue-count query (SELECT COUNT(*) ...) from the
+        # context processor is one bounded query per request, so it
+        # is excluded from the N+1 count.
         product_queries = [
-            q for q in ctx if 'products_product' in q['sql']]
+            q for q in ctx
+            if 'products_product' in q['sql']
+            and 'COUNT(' not in q['sql']]
         # Two product queries, no more: the product itself (with its
         # category JOINed in) and the one related-products query
         # (Phase 5). The related list is a single query, not one per

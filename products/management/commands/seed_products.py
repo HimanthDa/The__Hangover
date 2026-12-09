@@ -444,7 +444,7 @@ class Command(BaseCommand):
             },            # Tea
             {
                 'category': tea,
-                'name': 'Green Tea',
+                'name': 'Green Tea Matcha',
                 'slug': 'green-tea-matcha',
                 'brand': 'Zen Garden',
                 'price': 481,
