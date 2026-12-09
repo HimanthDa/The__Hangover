@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+
+{% block title %}Track Your Order{% endblock %}
+{% block meta_robots %}noindex, nofollow{% endblock %}
+
+{% block content %}
+<div class="container">
+  <h1 class="page-title">Track Your Order</h1>
+  <p class="page-subtitle">Enter the order number from your confirmation and the email address you used at checkout.</p>
+
+  <form method="post" action="{% url 'orders:track' %}" class="track-form">
+    {% csrf_token %}
+    <label for="order_number">Order number</label>
+    <input type="text" name="order_number" id="order_number" inputmode="numeric" placeholder="123" required>
+    <label for="email">Email address</label>
+    <input type="email" name="email" id="email" placeholder="you@example.com" required>
+    <button type="submit" class="btn btn-primary">Track Order</button>
+  </form>
+
+  {% if order %}
+  <section class="track-result">
+    <h2>Order #{{ order.id }}</h2>
+    <p>Placed on {{ order.created_at|date:"F d, Y" }} · <strong>{{ order.get_status_display }}</strong></p>
+
+    {% if stages %}
+    <ol class="track-timeline">
+      {% for stage, label, done, current in stages %}
+      <li class="{% if current %}track-current{% elif done %}track-done{% endif %}">{{ label }}</li>
+      {% endfor %}
+    </ol>
+    {% elif order.status == 'cancelled' %}
+    <p>This order was cancelled. If you think this is a mistake, write to support@thehangover.in with your order number.</p>
+    {% elif order.status == 'returned' %}
+    <p>This order was returned.</p>
+    {% endif %}
+
+    {% if payment %}
+    <p><strong>Payment:</strong> {{ payment.get_status_display }}
+      {% if payment.status in 'pending processing' %}
+      · <a href="{% url 'payments:pay' payment.uuid %}">Continue to Payment</a>
+      {% elif payment.status in 'failed expired' %}
+      · <a href="{% url 'orders:confirmation' order.id %}">Try a New Payment</a>
+      {% endif %}
+    </p>
+    {% endif %}
+
+    <h3>Items</h3>
+    <ul>
+      {% for item in order.items.all %}
+      <li>{{ item.product_name }} × {{ item.quantity }} — ₹{{ item.line_total }}</li>
+      {% endfor %}
+    </ul>
+    <p><strong>Subtotal: ₹{{ order.subtotal }}</strong></p>
+    {% if order.delivery_zone %}<p>Delivery ({{ order.delivery_zone.name }}): {% if order.delivery_fee %}₹{{ order.delivery_fee }}{% else %}Free{% endif %}</p>{% endif %}
+    <p><strong>Total: ₹{{ order.total }}</strong></p>
+    <p>Delivering to {{ order.city }}, {{ order.state }} {{ order.postal_code }}</p>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

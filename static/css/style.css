@@ -1919,3 +1919,59 @@ body.age-gate-open {
 .product-detail-image-wrap:hover .product-detail-image {
   transform: scale(1.04);
 }
+
+/* --- Phase 13: order tracking --- */
+.track-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 28rem;
+  margin-bottom: 2rem;
+}
+
+.track-form label {
+  font-weight: 600;
+}
+
+.track-form input {
+  padding: 0.6rem;
+  border: 1px solid var(--color-cream-dark);
+  border-radius: var(--radius);
+  font-size: 1rem;
+}
+
+.track-result {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-cream-dark);
+}
+
+.track-timeline {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.track-timeline li {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--color-cream-dark);
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+.track-timeline li.track-done {
+  background: var(--color-cream);
+  border-color: var(--color-success);
+  color: var(--color-text);
+}
+
+.track-timeline li.track-current {
+  background: var(--color-wine-dark);
+  border-color: var(--color-wine-dark);
+  color: var(--color-white);
+  font-weight: 700;
+}

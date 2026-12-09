@@ -17,6 +17,7 @@ import re
 import uuid
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.core.validators import validate_email
@@ -606,6 +607,67 @@ def order_history(request):
     return render(request, 'orders/order_history.html', {
         'orders': page.object_list,
         'page': page,
+    })
+
+
+# Fulfilment stages shown on the tracking page, in order.
+TRACKING_STAGES = [
+    'awaiting_payment', 'confirmed', 'processing', 'packed',
+    'shipped', 'out_for_delivery', 'delivered',
+]
+
+
+def track_order(request):
+    """Public order tracking: order number + the email used at
+    checkout. No login needed, so guests can follow their order.
+
+    The email is the second factor: an order number alone shows
+    nothing, and a wrong pair gives the same generic message either
+    way. Lookups are rate-limited per IP (10 per hour) so the
+    sequential order numbers cannot be swept quickly.
+    """
+    order = None
+    if request.method == 'POST':
+        ip = request.META.get('REMOTE_ADDR', 'unknown')
+        key = f'ordertrack:{ip}'
+        attempts = cache.get(key, 0)
+        if attempts >= 10:
+            messages.error(
+                request,
+                'Too many lookups. Please try again in an hour.')
+            return render(request, 'orders/track.html', {'order': None})
+        cache.set(key, attempts + 1, timeout=3600)
+
+        number_raw = (request.POST.get('order_number') or '').strip()
+        email = (request.POST.get('email') or '').strip()
+        try:
+            number = int(number_raw)
+        except (TypeError, ValueError):
+            number = None
+        if number is not None and email:
+            order = Order.objects.filter(
+                id=number, email__iexact=email,
+            ).select_related('delivery_zone').prefetch_related(
+                'items').first()
+        if order is None:
+            messages.error(
+                request,
+                'No order matches that order number and email. '
+                'Check both and try again.')
+    payment = None
+    stages = None
+    if order is not None:
+        payment = order.payments.order_by('-created_at').first()
+        if order.status in TRACKING_STAGES:
+            labels = dict(Order.STATUS_CHOICES)
+            current = TRACKING_STAGES.index(order.status)
+            stages = [(stage, labels.get(stage, stage), i < current,
+                       i == current)
+                      for i, stage in enumerate(TRACKING_STAGES)]
+    return render(request, 'orders/track.html', {
+        'order': order,
+        'payment': payment,
+        'stages': stages,
     })
 
 
