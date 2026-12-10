@@ -16,6 +16,7 @@ from django.contrib.auth.password_validation import (
     ValidationError as PasswordValidationError, validate_password,
 )
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.conf import settings
 from django.contrib import messages
 from django.db.models import Count, Sum
 from django.db.models import Q
@@ -278,11 +279,25 @@ def delete_address_view(request, address_id):
     return redirect('accounts:account')
 
 
+def is_owner(user):
+    """True only for the store owner's account: authenticated and
+    the email matches settings.OWNER_EMAIL (case-insensitive).
+    This is the only account allowed into the owner/product-manager
+    dashboard — any other staff user is refused."""
+    return bool(
+        user.is_authenticated
+        and user.email
+        and user.email.strip().lower()
+        == getattr(settings, 'OWNER_EMAIL', '').strip().lower())
+
+
 @login_required
 def dashboard_view(request):
-    """Admin dashboard for staff users (Phases 1, 11)."""
-    if not request.user.is_staff:
-        messages.warning(request, 'Access denied. Staff only.')
+    """Owner dashboard (Phases 1, 11). Only the store owner's
+    account (settings.OWNER_EMAIL) may open it — other staff
+    users are refused, same as for product management."""
+    if not is_owner(request.user):
+        messages.warning(request, 'Access denied. Owner only.')
         return redirect('main:home')
 
     from datetime import timedelta
@@ -339,21 +354,21 @@ def dashboard_view(request):
     })
 
 
-def _staff_required(view_func):
-    """Staff-only guard, same behaviour as dashboard_view: anonymous
-    users go to the login page, logged-in non-staff users go home
+def _owner_required(view_func):
+    """Owner-only guard, same behaviour as dashboard_view: anonymous
+    users go to the login page, logged-in non-owners go home
     with a warning message."""
     @login_required
     @functools.wraps(view_func)
     def _wrapped(request, *args, **kwargs):
-        if not request.user.is_staff:
-            messages.warning(request, 'Access denied. Staff only.')
+        if not is_owner(request.user):
+            messages.warning(request, 'Access denied. Owner only.')
             return redirect('main:home')
         return view_func(request, *args, **kwargs)
     return _wrapped
 
 
-@_staff_required
+@_owner_required
 def dashboard_product_list(request):
     """Staff product list: search by name/brand, filter by category.
 
@@ -389,7 +404,7 @@ def dashboard_product_list(request):
     })
 
 
-@_staff_required
+@_owner_required
 def dashboard_product_add(request):
     """Staff adds a product from the dashboard (no Django admin needed)."""
     if request.method == 'POST':
@@ -407,7 +422,7 @@ def dashboard_product_add(request):
     })
 
 
-@_staff_required
+@_owner_required
 def dashboard_product_edit(request, product_id):
     """Staff edits a product's price, stock, details or image."""
     product = get_object_or_404(Product, pk=product_id)

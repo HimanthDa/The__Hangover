@@ -47,8 +47,10 @@
                         <button type="button" class="account-toggle" aria-haspopup="true" aria-expanded="false">Account ▾</button>
                         <div class="account-dropdown">
                             <a href="{% url 'accounts:account' %}">My Account</a>
-                            {% if user.is_staff %}
+                            {% if is_owner %}
                                 <a href="{% url 'accounts:dashboard' %}">Dashboard</a>
+                            {% endif %}
+                            {% if user.is_staff %}
                                 <a href="{% url 'admin:index' %}">Admin</a>
                             {% endif %}
                             <a href="{% url 'orders:history' %}">My Orders</a>

@@ -164,7 +164,12 @@ class ProductAdminTests(TestCase):
 
 class DashboardTests(TestCase):
     def test_dashboard_shows_new_sections(self):
-        make_staff('owner', superuser=True)
+        owner = get_user_model().objects.create_user(
+            username='owner', email='himanthd06@gmail.com',
+            password='StaffPass123')
+        owner.is_staff = True
+        owner.is_superuser = True
+        owner.save()
         SupportRequest.objects.create(
             name='Asha', email='asha@example.com', subject='order',
             message='Where is my order?')
@@ -175,6 +180,12 @@ class DashboardTests(TestCase):
         self.assertContains(response, 'Recent Support Requests')
         self.assertContains(response, 'Recent Admin Activity')
         self.assertContains(response, 'Asha')
+
+    def test_other_staff_cannot_see_dashboard(self):
+        make_staff('helper')
+        self.client.login(username='helper', password='StaffPass123')
+        response = self.client.get(reverse('accounts:dashboard'))
+        self.assertRedirects(response, reverse('main:home'))
 
     def test_non_staff_cannot_see_dashboard(self):
         get_user_model().objects.create_user(

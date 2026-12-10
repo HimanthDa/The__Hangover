@@ -166,8 +166,10 @@ class BestSellerTests(HomepageBase):
         self.assertNotIn('id="best-sellers"', content)
 
     def test_dashboard_flag_controls_the_section(self):
+        # The dashboard is owner-only: this staff user must be the
+        # owner account (settings.OWNER_EMAIL) to add a product.
         staff = User.objects.create_user(
-            username='owner', email='owner@example.com',
+            username='owner', email='himanthd06@gmail.com',
             password='pass1234', is_staff=True)
         self.client.force_login(staff)
         response = self.client.post(ADD_URL, {

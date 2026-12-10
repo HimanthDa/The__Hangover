@@ -291,6 +291,13 @@ PAYMENTS_MAX_QUANTITY_PER_ITEM = int(os.environ.get('PAYMENTS_MAX_QUANTITY_PER_I
 # state is verified. Change with the MINIMUM_AGE environment variable.
 MINIMUM_AGE = int(os.environ.get('MINIMUM_AGE', '20'))
 
+# Owner dashboard access: only the account with this email may open
+# the owner/product-manager dashboard (/accounts/dashboard/ and the
+# product-management pages). Change with the OWNER_EMAIL environment
+# variable. No password is stored here — sign-in still goes through
+# Django's normal login.
+OWNER_EMAIL = os.environ.get('OWNER_EMAIL', 'himanthd06@gmail.com').strip()
+
 # Public site address, used for canonical URLs and social previews.
 CANONICAL_HOST = os.environ.get(
     'CANONICAL_HOST', 'https://the-hangover-ne58.vercel.app')

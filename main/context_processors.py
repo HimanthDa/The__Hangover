@@ -16,6 +16,19 @@ def _product_count():
         return 0
 
 
+def _is_owner(request):
+    """True when the signed-in user is the store owner
+    (settings.OWNER_EMAIL). Templates use it to show the owner
+    Dashboard link only to the owner."""
+    user = getattr(request, 'user', None)
+    return bool(
+        user is not None
+        and user.is_authenticated
+        and user.email
+        and user.email.strip().lower()
+        == getattr(settings, 'OWNER_EMAIL', '').strip().lower())
+
+
 def site_settings(request):
     """Expose the configurable minimum age and payment mode to templates."""
     canonical_host = getattr(
@@ -24,6 +37,9 @@ def site_settings(request):
     count = _product_count()
     return {
         'minimum_age': getattr(settings, 'MINIMUM_AGE', 20),
+        # True only for the store owner; base.html shows the owner
+        # Dashboard link only when this is set.
+        'is_owner': _is_owner(request),
         'demo_mode': getattr(settings, 'PAYMENTS_MODE', 'demo').lower() == 'demo',
         # The public site address, used for canonical URLs and social
         # previews. Override with the CANONICAL_HOST env var.

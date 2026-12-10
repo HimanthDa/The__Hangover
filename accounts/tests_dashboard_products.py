@@ -1,8 +1,10 @@
-"""Tests for staff (owner) product management in the dashboard.
+"""Tests for owner-only product management in the dashboard.
 
 The owner adds and edits products from /accounts/dashboard/products/
-instead of the Django admin. Non-staff users are refused everywhere,
-the slug comes from the name on creation, and a negative price or a
+instead of the Django admin. Only the owner's account
+(himanthd06@gmail.com) may use these pages — other staff users,
+customers and anonymous visitors are refused everywhere, the slug
+comes from the name on creation, and a negative price or a
 duplicate slug is a form error, not a saved product.
 """
 
@@ -65,7 +67,10 @@ class DashboardProductTests(TestCase):
 
     def setUp(self):
         self.staff = User.objects.create_user(
-            username='owner', email='owner@example.com',
+            username='owner', email='himanthd06@gmail.com',
+            password='pass1234', is_staff=True)
+        self.other_staff = User.objects.create_user(
+            username='helper', email='helper@example.com',
             password='pass1234', is_staff=True)
         self.customer = User.objects.create_user(
             username='buyer', email='buyer@example.com',
@@ -97,12 +102,34 @@ class DashboardProductTests(TestCase):
         self.assertRedirects(
             response, reverse('accounts:login') + '?next=' + LIST_URL)
 
-    def test_staff_can_open_list_add_edit(self):
+    def test_owner_can_open_list_add_edit(self):
         self.client.force_login(self.staff)
         for url in (LIST_URL, ADD_URL, self.edit_url(self.cola)):
             self.assertEqual(self.client.get(url).status_code, 200)
 
-    def test_staff_only_post_is_blocked_too(self):
+    def test_other_staff_blocked_from_list_add_edit(self):
+        self.client.force_login(self.other_staff)
+        for url in (LIST_URL, ADD_URL, self.edit_url(self.cola)):
+            response = self.client.get(url)
+            self.assertRedirects(response, reverse('main:home'))
+
+    def test_other_staff_post_is_blocked_too(self):
+        self.client.force_login(self.other_staff)
+        response = self.client.post(
+            ADD_URL, product_data(category=self.soft.id))
+        self.assertRedirects(response, reverse('main:home'))
+        self.assertFalse(Product.objects.filter(name='Test Drink').exists())
+
+    def test_dashboard_link_shown_only_to_owner(self):
+        home_url = reverse('main:home')
+        self.client.force_login(self.staff)
+        self.assertContains(
+            self.client.get(home_url), reverse('accounts:dashboard'))
+        self.client.force_login(self.other_staff)
+        self.assertNotContains(
+            self.client.get(home_url), reverse('accounts:dashboard'))
+
+    def test_customer_post_is_blocked_too(self):
         self.client.force_login(self.customer)
         response = self.client.post(
             ADD_URL, product_data(category=self.soft.id))
@@ -111,7 +138,7 @@ class DashboardProductTests(TestCase):
 
     # --- Add ---
 
-    def test_staff_can_add_product_without_image(self):
+    def test_owner_can_add_product_without_image(self):
         self.client.force_login(self.staff)
         response = self.client.post(
             ADD_URL, product_data(category=self.soft.id))
@@ -124,7 +151,7 @@ class DashboardProductTests(TestCase):
         # And it shows up in the list.
         self.assertContains(self.client.get(LIST_URL), 'Test Drink')
 
-    def test_staff_can_add_product_with_image(self):
+    def test_owner_can_add_product_with_image(self):
         self.client.force_login(self.staff)
         image = SimpleUploadedFile(
             'test.gif', GIF_BYTES, content_type='image/gif')
@@ -171,7 +198,7 @@ class DashboardProductTests(TestCase):
 
     # --- Edit ---
 
-    def test_staff_can_edit_price_and_stock(self):
+    def test_owner_can_edit_price_and_stock(self):
         self.client.force_login(self.staff)
         data = product_data(
             category=self.soft.id, name='Classic Cola',
