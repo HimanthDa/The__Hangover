@@ -2,6 +2,8 @@
 
 from django.conf import settings
 
+from accounts.owner import is_owner
+
 
 def _product_count():
     """Number of products actually for sale right now (active and
@@ -19,14 +21,8 @@ def _product_count():
 def _is_owner(request):
     """True when the signed-in user is the store owner
     (settings.OWNER_EMAIL). Templates use it to show the owner
-    Dashboard link only to the owner."""
-    user = getattr(request, 'user', None)
-    return bool(
-        user is not None
-        and user.is_authenticated
-        and user.email
-        and user.email.strip().lower()
-        == getattr(settings, 'OWNER_EMAIL', '').strip().lower())
+    Dashboard/Admin links only to the owner."""
+    return is_owner(getattr(request, 'user', None))
 
 
 def site_settings(request):

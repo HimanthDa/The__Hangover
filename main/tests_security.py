@@ -137,18 +137,55 @@ class AdminSetupTests(TestCase):
         self.assertFalse(ensure_admin(''))
         self.assertFalse(
             get_user_model().objects.filter(username='admin').exists())
+        self.assertFalse(
+            get_user_model().objects.filter(
+                email__iexact=settings.OWNER_EMAIL).exists())
 
-    def test_admin_created_once_and_password_never_reset(self):
+    def test_owner_created_once_and_password_never_reset(self):
         self.assertTrue(ensure_admin('FirstPass123!'))
-        admin = get_user_model().objects.get(username='admin')
-        self.assertTrue(admin.is_superuser)
-        admin.set_password('OwnerChangedPass456!')
-        admin.save()
+        owner = get_user_model().objects.get(username='himanth')
+        self.assertEqual(owner.email, settings.OWNER_EMAIL)
+        self.assertTrue(owner.is_staff)
+        self.assertTrue(owner.is_superuser)
+        owner.set_password('OwnerChangedPass456!')
+        owner.save()
         # A second bootstrap run must not touch the password.
         self.assertFalse(ensure_admin('FirstPass123!'))
-        admin.refresh_from_db()
-        self.assertTrue(admin.check_password('OwnerChangedPass456!'))
-        self.assertFalse(admin.check_password('FirstPass123!'))
+        owner.refresh_from_db()
+        self.assertTrue(owner.check_password('OwnerChangedPass456!'))
+        self.assertFalse(owner.check_password('FirstPass123!'))
+
+    def test_existing_owner_user_is_promoted_without_password_change(self):
+        # The owner signed up first with their own password: the
+        # bootstrap promotes them and leaves the password alone.
+        owner = get_user_model().objects.create_user(
+            username='himanth', email=settings.OWNER_EMAIL,
+            password='SignupPass123!')
+        self.assertFalse(owner.is_staff)
+        self.assertFalse(owner.is_superuser)
+        self.assertTrue(ensure_admin('BootstrapPass123!'))
+        owner.refresh_from_db()
+        self.assertTrue(owner.is_staff)
+        self.assertTrue(owner.is_superuser)
+        self.assertTrue(owner.check_password('SignupPass123!'))
+        self.assertFalse(owner.check_password('BootstrapPass123!'))
+        # Already promoted: a further run changes nothing.
+        self.assertFalse(ensure_admin('BootstrapPass123!'))
+
+    def test_legacy_admin_is_demoted(self):
+        legacy = get_user_model().objects.create_user(
+            username='admin', email='admin@thehangover.com',
+            password='LegacyPass123!')
+        legacy.is_staff = True
+        legacy.is_superuser = True
+        legacy.save()
+        self.assertTrue(ensure_admin('FirstPass123!'))
+        legacy.refresh_from_db()
+        self.assertFalse(legacy.is_staff)
+        self.assertFalse(legacy.is_superuser)
+        # And the owner account was created alongside.
+        owner = get_user_model().objects.get(username='himanth')
+        self.assertTrue(owner.is_superuser)
 
 
 class BackupCommandTests(TestCase):

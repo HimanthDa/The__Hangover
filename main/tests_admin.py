@@ -1,5 +1,6 @@
 """Phase 11 tests: admin hardening and the staff dashboard."""
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -10,9 +11,9 @@ from products.admin import ProductAdmin
 from support.models import SupportRequest
 
 
-def make_staff(username, superuser=False):
+def make_staff(username, superuser=False, email=None):
     user = get_user_model().objects.create_user(
-        username=username, email=f'{username}@example.com',
+        username=username, email=email or f'{username}@example.com',
         password='StaffPass123')
     user.is_staff = True
     user.is_superuser = superuser
@@ -22,7 +23,8 @@ def make_staff(username, superuser=False):
 
 class PaymentAdminTests(TestCase):
     def setUp(self):
-        self.owner = make_staff('owner', superuser=True)
+        self.owner = make_staff(
+            'owner', superuser=True, email=settings.OWNER_EMAIL)
         self.staff = make_staff('helper', superuser=False)
         self.order = Order.objects.create(
             email='buyer@example.com', first_name='T', last_name='B',
@@ -152,7 +154,12 @@ class OrderAdminTests(TestCase):
         response = self.client.post(
             reverse('admin:orders_order_delete', args=[order.pk]),
             {'post': 'yes'})
-        self.assertEqual(response.status_code, 403)
+        # The admin lock refuses a non-owner staff user before any
+        # admin view runs: they are redirected to the admin login
+        # instead of getting the old 403 from the delete view, and
+        # the order is still there.
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('admin:login'), response['Location'])
         self.assertTrue(Order.objects.filter(pk=order.pk).exists())
 
 
@@ -193,3 +200,54 @@ class DashboardTests(TestCase):
         self.client.login(username='buyer', password='BuyerPass123')
         response = self.client.get(reverse('accounts:dashboard'))
         self.assertRedirects(response, reverse('main:home'))
+
+
+class AdminOwnerLockTests(TestCase):
+    """Django admin admits only the owner (settings.OWNER_EMAIL).
+
+    Even a superuser with a different email is refused: the login
+    form rejects them and every admin page redirects them to the
+    admin login.
+    """
+
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user(
+            username='owner', email=settings.OWNER_EMAIL,
+            password='StaffPass123')
+        self.owner.is_staff = True
+        self.owner.is_superuser = True
+        self.owner.save()
+        # A superuser on purpose: the lock must refuse them too.
+        self.helper = make_staff('helper', superuser=True)
+
+    def test_owner_can_open_admin_index(self):
+        self.client.login(username='owner', password='StaffPass123')
+        response = self.client.get(reverse('admin:index'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Site administration')
+
+    def test_owner_can_log_in_via_admin_login(self):
+        response = self.client.post(reverse('admin:login'), {
+            'username': 'owner', 'password': 'StaffPass123',
+            'next': reverse('admin:index')})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response['Location'], reverse('admin:index'))
+
+    def test_non_owner_staff_is_redirected_from_admin_index(self):
+        self.client.login(username='helper', password='StaffPass123')
+        response = self.client.get(reverse('admin:index'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('admin:login'), response['Location'])
+
+    def test_non_owner_staff_cannot_log_in_via_admin_login(self):
+        response = self.client.post(reverse('admin:login'), {
+            'username': 'helper', 'password': 'StaffPass123'})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response, 'This admin area is for the owner only.')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_anonymous_is_redirected_to_admin_login(self):
+        response = self.client.get(reverse('admin:index'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('admin:login'), response['Location'])

@@ -16,7 +16,6 @@ from django.contrib.auth.password_validation import (
     ValidationError as PasswordValidationError, validate_password,
 )
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.conf import settings
 from django.contrib import messages
 from django.db.models import Count, Sum
 from django.db.models import Q
@@ -27,6 +26,7 @@ from orders.models import Order
 from payments.models import Payment, Refund
 from cart.models import CartHistory
 from .models import CustomerProfile, SavedAddress
+from .owner import is_owner
 from .forms import ProfileForm, SavedAddressForm
 
 User = get_user_model()
@@ -277,18 +277,6 @@ def delete_address_view(request, address_id):
         else:
             messages.success(request, 'Address deleted.')
     return redirect('accounts:account')
-
-
-def is_owner(user):
-    """True only for the store owner's account: authenticated and
-    the email matches settings.OWNER_EMAIL (case-insensitive).
-    This is the only account allowed into the owner/product-manager
-    dashboard — any other staff user is refused."""
-    return bool(
-        user.is_authenticated
-        and user.email
-        and user.email.strip().lower()
-        == getattr(settings, 'OWNER_EMAIL', '').strip().lower())
 
 
 @login_required

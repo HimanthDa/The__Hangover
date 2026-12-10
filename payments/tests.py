@@ -6,6 +6,7 @@ order as paid by clicking a button. Only a verified payment
 moves an order to confirmed.
 """
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -1015,8 +1016,11 @@ class AdminVerifiedAmountTests(TestCase):
             category=self.cat_soft, name='Test Cola', slug='test-cola',
             brand='Test Cola Co', price=99, description='Cola',
         )
+        # The admin superuser in these tests must be the store
+        # owner (settings.OWNER_EMAIL): Django admin now refuses
+        # any other account, superuser or not.
         self.owner = User.objects.create_superuser(
-            username='owner', email='owner@example.com', password='<redacted>')
+            username='owner', email=settings.OWNER_EMAIL, password='<redacted>')
         self.staff = User.objects.create_user(
             username='staff', email='staff@example.com', password='<redacted>')
         self.staff.is_staff = True
@@ -1062,12 +1066,12 @@ class AdminVerifiedAmountTests(TestCase):
         self.client.force_login(self.staff)
         url = reverse('admin:payments_payment_verify_amount')
         response = self.client.get(url, {'ids': str(payment.pk)})
-        # Refused with a redirect to the changelist. assertRedirects
-        # cannot be used here: this staff user has no model
-        # permission, so the changelist itself answers 403 for them.
+        # Refused with a redirect to the admin login. The owner-only
+        # admin lock refuses a non-owner staff user before the
+        # view's own superuser check ever runs, so they no longer
+        # reach the changelist redirect the old version expected.
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(
-            response.url, reverse('admin:payments_payment_changelist'))
+        self.assertIn(reverse('admin:login'), response.url)
         payment.refresh_from_db()
         self.assertEqual(payment.status, 'submitted')
 
